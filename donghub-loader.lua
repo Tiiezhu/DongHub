@@ -1,0 +1,14 @@
+-- DongHub v1.5.2 Private — Loader (Loadstring)
+-- by Tiiezhu — whitelist: Aysaradiluamrabka, tiiezhu
+--
+-- CARA PAKAI:
+-- 1. Upload donghub.lua (v1.5.2) ke GitHub, misal repo "DongHub",
+--    file di main/donghub.lua.
+-- 2. Ambil link raw-nya, bentuknya:
+--    https://raw.githubusercontent.com/USERNAME/REPO/main/donghub.lua
+-- 3. Ganti URL di bawah ini dengan link raw kamu.
+-- 4. Di Delta, tempel 1 baris ini saja, lalu Execute:
+--    loadstring(game:HttpGet("https://raw.githubusercontent.com/USERNAME/REPO/main/donghub.lua"))()
+--
+-- Repo: https://github.com/Tiiezhu/DongHub (public, main)
+loadstring(game:HttpGet("https://raw.githubusercontent.com/Tiiezhu/DongHub/main/donghub.lua"))()
