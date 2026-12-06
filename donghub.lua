@@ -1,5 +1,5 @@
 -- ============================================================
---  DongHub v1.5.4 Private -- by Tiiezhu
+--  DongHub v1.5.5 Private -- by Tiiezhu
 --  (dari Donghua Hub)
 --  Universal Roblox Script -- Delta (Android) -- Luau
 --  UI custom buatan sendiri, TANPA library eksternal
@@ -56,6 +56,14 @@
 --  Settings baru "Deteksi Game"), label di Teleport/Pemain +
 --  tombol Hapus Riwayat di Teleport/Riwayat, grup Keamanan
 --  (Player) yang kosong dihapus, nasihatnya pindah ke Info.
+--
+--  v1.5.5 PRIVATE (gambar background asli user, TANPA fitur baru):
+--  BG_PANEL_ID + BG_SPLASH_ID diisi ID Decal asli kiriman Tiiezhu
+--  (terverifikasi di Roblox: AssetTypeId 13 Decal, creator
+--  aysaradiluamrabka): panel = 84316271658711 (Video 1, pendekar
+--  tinta), splash = 96770221028022 (Video 2, pasangan api & es).
+--  Sebelumnya keduanya "rbxassetid://0" jadi panel/splash hanya
+--  warna + huruf jatuh. Tidak ada perubahan fitur lain.
 --
 --  v1.5.4 PRIVATE (perbaikan UI dari tes live pertama, TANPA fitur baru):
 --  (1) Sidebar jadi ScrollingFrame — 8 tombol tab @36px + padding =
@@ -247,8 +255,8 @@ end
 -- upload donghub-bg-560x380.png / donghub-bg2-560x380.png.
 -- Selama masih 0, gambar dilewati (pcall) dan DongHub tetap jalan
 -- penuh dengan warna Donghua + animasi huruf jatuh di Lua.
-local BG_PANEL_ID = "rbxassetid://0" -- Video 1: pendekar tinta + huruf jatuh
-local BG_SPLASH_ID = "rbxassetid://0" -- Video 2: pasangan api & es
+local BG_PANEL_ID = "rbxassetid://84316271658711" -- Video 1: pendekar tinta + huruf jatuh (Decal, terverifikasi)
+local BG_SPLASH_ID = "rbxassetid://96770221028022" -- Video 2: pasangan api & es (Decal, terverifikasi)
 function H.hasBg(id)
     return type(id) == "string" and id ~= "" and id ~= "rbxassetid://0"
 end
@@ -2422,7 +2430,7 @@ watermark.Size = UDim2.new(0, 330, 0, 24)
 watermark.Position = UDim2.new(1, -340, 0, 8)
 watermark.BackgroundColor3 = C.PANEL
 watermark.BackgroundTransparency = 0.25
-watermark.Text = "DongHub v1.5.4 Private -- by Tiiezhu"
+watermark.Text = "DongHub v1.5.5 Private -- by Tiiezhu"
 watermark.TextColor3 = C.GOLD
 watermark.TextSize = 13
 watermark.Font = Enum.Font.SourceSansBold
@@ -2607,7 +2615,7 @@ local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, -110, 0, HEADER_H)
 title.Position = UDim2.new(0, 14, 0, 0)
 title.BackgroundTransparency = 1
-title.Text = "DongHub  v1.5.4 Private  --  by Tiiezhu"
+title.Text = "DongHub  v1.5.5 Private  --  by Tiiezhu"
 title.TextColor3 = C.GOLD2
 title.TextSize = 18
 title.Font = Enum.Font.SourceSansBold
@@ -3531,7 +3539,7 @@ local subLabel = Instance.new("TextLabel")
 subLabel.Size = UDim2.new(1, 0, 0, 28)
 subLabel.Position = UDim2.new(0, 0, 0, 182)
 subLabel.BackgroundTransparency = 1
-subLabel.Text = "v1.5.4 Private -- by Tiiezhu"
+subLabel.Text = "v1.5.5 Private -- by Tiiezhu"
 subLabel.TextColor3 = C.RED2
 subLabel.TextSize = 16
 subLabel.Font = Enum.Font.SourceSansBold
@@ -4262,7 +4270,7 @@ end
 function H.auditCopyReport()
     local data = auditCache and auditCache.data or nil
     local report = {}
-    table.insert(report, "DongHub v1.5.4 Private — Laporan Audit Map Guard")
+    table.insert(report, "DongHub v1.5.5 Private — Laporan Audit Map Guard")
     table.insert(report, "Game: " .. tostring(game.PlaceId) .. " | JobId: " .. tostring(game.JobId):sub(1, 8))
     table.insert(report, "Total Script: " .. tostring(auditSummary.scripts))
     table.insert(report, "Total Remote: " .. tostring(auditSummary.remotes))
@@ -4423,7 +4431,7 @@ H.addLabel(g24, "Keamanan: pakai AKUN CADANGAN,", C.MUTED)
 H.addLabel(g24, "bukan akun utama. Tes dulu di", C.MUTED)
 H.addLabel(g24, "private server / map sepi.", C.MUTED)
 H.addLabel(g24, "Stealth ada di tab Player.", C.MUTED)
-H.addLabel(g24, "DongHub v1.5.4 Private -- by Tiiezhu", C.GOLD)
+H.addLabel(g24, "DongHub v1.5.5 Private -- by Tiiezhu", C.GOLD)
 H.addLabel(g24, "Tema Donghua: merah, emas, giok.", C.MUTED)
 H.addLabel(g24, "Grup bisa dilipat (ketuk header).", C.MUTED)
 H.addLabel(g24, "Cari fitur di kotak atas panel.", C.MUTED)
@@ -4518,9 +4526,9 @@ task.spawn(function()
                 .. "\nGame: " .. tostring(game.PlaceId)
                 .. "  |  JobId: " .. tostring(game.JobId):sub(1, 8) .. "..."
             if S.watermarkStats and watermark then
-                watermark.Text = "DongHub v1.5.4 Private | FPS: " .. tostring(fpsValue) .. " | Ping: " .. tostring(ping) .. " ms"
+                watermark.Text = "DongHub v1.5.5 Private | FPS: " .. tostring(fpsValue) .. " | Ping: " .. tostring(ping) .. " ms"
             elseif watermark then
-                watermark.Text = "DongHub v1.5.4 Private -- by Tiiezhu"
+                watermark.Text = "DongHub v1.5.5 Private -- by Tiiezhu"
             end
         end)
         pcall(H.checkEnemyAlert)
@@ -4559,7 +4567,7 @@ do
     if H.setBgAnimEnabled then H.setBgAnimEnabled(S.bgAnim) end
     H.updatePlayerList()
     H.refreshAll()
-    if hadConfig then H.setStatus("DongHub v1.5.4 Private aktif. Config lama dimuat.") end
+    if hadConfig then H.setStatus("DongHub v1.5.5 Private aktif. Config lama dimuat.") end
 end
 
-print("[DongHub] v1.5.4 Private by Tiiezhu aktif. Panel: tombol DH / keybind.")
+print("[DongHub] v1.5.5 Private by Tiiezhu aktif. Panel: tombol DH / keybind.")

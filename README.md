@@ -1,4 +1,4 @@
-# DongHub v1.5.4 Private — by Tiiezhu
+# DongHub v1.5.5 Private — by Tiiezhu
 
 Universal Roblox script (Luau) untuk Delta (Android). UI custom buatan
 sendiri, **tanpa library eksternal** (tanpa Rayfield), tanpa loadstring URL,
@@ -7,15 +7,30 @@ tanpa key system, tanpa Discord/webhook. Satu file, sepenuhnya offline.
 Nama "DongHub" diambil dari **Donghua Hub**. Branding DongHub tampil di
 judul panel, loading screen, dan watermark.
 
-File: `donghub.lua` — v1.5.4: **188.298 byte, 4.565 baris**, luaparse OK +
+File: `donghub.lua` — v1.5.5: **188.822 byte, 4.573 baris**, luaparse OK +
 checker register OK (lihat di bawah).
-Backup: `donghub-v1.5.3.lua` (183.609 byte, 4.456 baris, md5
+Backup: `donghub-v1.5.4.lua` (188.298 byte, 4.565 baris, md5
+`28efc0a73ff5c816db550510314897cc`), `donghub-v1.5.3.lua` (183.609 byte, 4.456 baris, md5
 `a4ee127c7b4fa098db99f17bf8be6ae5`), `donghub-v1.5.2.lua` (180.741 byte,
 4.425 baris, md5 `a773d6e10a0e41898155ea7d80604c43`), `donghub-v1.5.1.lua`
 (179.656 byte, 4.404 baris), `donghub-v1.5.lua` (177.774 byte, 4.356 baris),
 `donghub-v1.4.lua` (165.085 byte, 4.077 baris), `donghub-v1.3.lua`,
 `donghub-v1.2.lua`, `donghub-v1.1.lua`, `donghub-v1.0.lua`.
 Laporan audit: `AUDIT-v1.3.md`. Checker register: `check-registers.js`.
+
+## v1.5.5 Private — Gambar Background Asli User (tanpa fitur baru, tanpa ubah fungsi)
+
+User upload 2 gambar sebagai Decal Roblox dan kirim ID-nya (2026-12-06
+15:47 WIB). Mommy verifikasi keduanya di API Roblox sebelum memasukkan:
+`84316271658711` = Decal (AssetTypeId 13), nama "826117", creator
+aysaradiluamrabka — panel (Video 1, pendekar tinta);
+`96770221028022` = Decal (AssetTypeId 13), nama "826118", creator
+aysaradiluamrabka — splash (Video 2, pasangan api & es). Keduanya dibuat
+15:46 WIB. `BG_PANEL_ID` dan `BG_SPLASH_ID` di `donghub.lua` yang tadinya
+`rbxassetid://0` kini berisi ID asli itu, jadi background panel dan
+splash memakai gambarmu. Verifikasi: luaparse OK, checker register peak
+live 162 (<190), semua function <190, 0 referensi telanjang. Belum dites
+live — user tes loadstring langsung di Delta dan lihat panel + splash.
 
 ## v1.5.4 Private — Perbaikan UI dari Tes Live Pertama (tanpa fitur baru, tanpa ubah fungsi)
 
