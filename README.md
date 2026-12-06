@@ -1,4 +1,4 @@
-# DongHub v1.5.2 Private — by Tiiezhu
+# DongHub v1.5.3 Private — by Tiiezhu
 
 Universal Roblox script (Luau) untuk Delta (Android). UI custom buatan
 sendiri, **tanpa library eksternal** (tanpa Rayfield), tanpa loadstring URL,
@@ -7,12 +7,78 @@ tanpa key system, tanpa Discord/webhook. Satu file, sepenuhnya offline.
 Nama "DongHub" diambil dari **Donghua Hub**. Branding DongHub tampil di
 judul panel, loading screen, dan watermark.
 
-File: `donghub.lua` — v1.5.2: **180.741 byte, 4.425 baris**, luaparse OK
-(dicek 2x: setelah patch utama, sebelum laporan akhir).
-Backup: `donghub-v1.5.1.lua` (179.656 byte, 4.404 baris), `donghub-v1.5.lua`
-(177.774 byte, 4.356 baris), `donghub-v1.4.lua` (165.085 byte, 4.077 baris),
-`donghub-v1.3.lua`, `donghub-v1.2.lua`, `donghub-v1.1.lua`, `donghub-v1.0.lua`.
-Laporan audit: `AUDIT-v1.3.md`.
+File: `donghub.lua` — v1.5.3: **183.609 byte, 4.456 baris**, luaparse OK +
+checker register OK (lihat di bawah).
+Backup: `donghub-v1.5.2.lua` (180.741 byte, 4.425 baris, md5
+`a773d6e10a0e41898155ea7d80604c43`), `donghub-v1.5.1.lua` (179.656 byte,
+4.404 baris), `donghub-v1.5.lua` (177.774 byte, 4.356 baris),
+`donghub-v1.4.lua` (165.085 byte, 4.077 baris), `donghub-v1.3.lua`,
+`donghub-v1.2.lua`, `donghub-v1.1.lua`, `donghub-v1.0.lua`.
+Laporan audit: `AUDIT-v1.3.md`. Checker register: `check-registers.js`.
+
+## v1.5.3 Private — Perbaikan Gagal Load di Delta (tanpa fitur baru, tanpa ubah fungsi)
+
+**Akar masalah (terbukti di HP user, 2026-12-06 14:55 WIB):** Delta menolak
+compile `donghub.lua` v1.5.2 dengan error:
+
+> `[string ...]:2333: Out of local registers when trying to allocate saveSlot: exceeded limit 200`
+
+Luau membatasi **200 local register per function**. Main chunk v1.5.2 punya
+**345 local** (220 `local` + 125 `local function`): melewati 200 di baris
+2274, dan di baris 2333 sudah 205 — persis saat `saveSlot` dialokasikan.
+`luaparse` (Lua 5.1) TIDAK menegakkan batas ini, jadi semua cek sintaks
+lama lolos dan bug ini tidak ketahuan. Tes isolasi user sebelumnya sudah
+membuktikan Delta sehat, akun `aysaradiluamrabka` whitelist, dan HttpGet
+berhasil ambil file utuh (panjang 180.741) — yang gagal hanya compile-nya.
+
+**Perbaikan (perilaku TIDAK berubah, definisi tetap di tempat yang sama):**
+
+1. **141 helper dipindah ke tabel `H`** — semua `local function foo(...)`
+   jadi `function H.foo(...)`, semua call site `foo()` jadi `H.foo()`
+   (752 referensi diubah, dicek scope-aware via AST, 0 referensi telanjang
+   tersisa). `H.foo` tidak memakai register local. Termasuk 16 fungsi yang
+   tadinya forward-declared (`refreshAll`, `setStatus`, `cleanupAll`,
+   `updatePlayerList`, `stopBgAnim`, `setBgAnimEnabled`, `walkToPos`,
+   `showHitmarker`, `panicMode`, `pushHistory`, `applyTheme`,
+   `applyThemeMode`, `applyFontSize`, `applyGraphics`, `applyVolume`,
+   `applyLowPoly`) — 11 baris forward-decl dihapus; `aimNextAt` (angka) dan
+   `scriptAlive` (boolean) tetap local. Nil-guard (`if foo then`) dan
+   `pcall(foo)` tetap bekerja karena field `H` yang belum diisi = nil.
+2. **Local temporer dibungkus `do...end`** — splash (10 local) + tiap tab
+   (Combat, ESP, Movement, Player, Teleport, World, Audit, Settings),
+   supaya registernya bebas setelah blok selesai. `serverInfo` di-hoist
+   ke sebelum blok World karena dipakai juga oleh updater FPS di tab
+   Settings.
+3. **Tidak ada fitur yang dihapus:** 31 grup, 67 toggle, 27 tombol,
+   19 slider, 16 cycle, 64 label — jumlah pemakaian `addGroup` /
+   `addToggle` / `addButton` / `addSlider` / `addCycle` / `addLabel`
+   IDENTIK dengan v1.5.2. Whitelist (`aysaradiluamrabka`, `tiiezhu`),
+   panel 560x380, dan durasi animasi tidak berubah.
+
+**Verifikasi (2026-12-06, sebelum kirim):**
+
+- `check-registers.js` (Node + luaparse, hitung live local dengan semantik
+  scope Luau): total local main chunk 243 (0 local function), **peak live
+  161 di baris 4226**, baris pertama live > 200: **TIDAK ADA** — target
+  <190 tercapai (v1.5.2: peak 346, melewati 200 di baris 2275).
+- `luaparse` PARSE OK (Lua 5.1).
+- `verify-no-bare.js`: 0 referensi telanjang ke nama yang dipindah ke H.
+- Per-nama: jumlah pemakaian tiap dari 141 nama fungsi di file baru ==
+  di v1.5.2 (definisi + call site utuh; satu-satunya selisih hitungan
+  kasar adalah komentar yang menyebut `resetAllSettings()`).
+- File hasil dibaca kembali (blok H, whitelist, batas do/end tiap tab,
+  hoist serverInfo, akhir file).
+
+**Cara tes di Delta (setelah push ke GitHub, tunggu cache raw ~5 menit):**
+
+1. Di game apa saja, akun `tiiezhu` atau `aysaradiluamrabka`, Execute:
+   `loadstring(game:HttpGet("https://raw.githubusercontent.com/Tiiezhu/DongHub/main/donghub.lua"))()`
+2. Yang harus terjadi: panel DongHub muncul setelah splash 3,5 detik,
+   dan di console dalam game ada baris
+   `[DongHub] v1.5.3 Private by Tiiezhu aktif. Panel: tombol DH / keybind.`
+3. Kalau masih ada error, kirim pesan error persisnya (bukan screenshot
+   console Delta — console Delta di Android selalu kosong, lihat console
+   dalam game atau notifikasi).
 
 ## v1.5.2 Private — Rapikan Grup (tanpa fitur baru, tanpa ubah fungsi)
 

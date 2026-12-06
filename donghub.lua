@@ -1,5 +1,5 @@
 -- ============================================================
---  DongHub v1.5.2 Private -- by Tiiezhu
+--  DongHub v1.5.3 Private -- by Tiiezhu
 --  (dari Donghua Hub)
 --  Universal Roblox Script -- Delta (Android) -- Luau
 --  UI custom buatan sendiri, TANPA library eksternal
@@ -56,6 +56,18 @@
 --  Settings baru "Deteksi Game"), label di Teleport/Pemain +
 --  tombol Hapus Riwayat di Teleport/Riwayat, grup Keamanan
 --  (Player) yang kosong dihapus, nasihatnya pindah ke Info.
+--
+--  v1.5.3 PRIVATE (perbaikan gagal load di Delta, TANPA fitur baru):
+--  Delta menolak compile v1.5.2: "Out of local registers when trying
+--  to allocate saveSlot: exceeded limit 200" — Luau membatasi 200 local
+--  register per function, main chunk v1.5.2 punya 345 local (220 local
+--  + 125 local function). luaparse (Lua 5.1) tidak menegakkan batas ini,
+--  jadi semua cek sintaks lama lolos. Perbaikan: 141 helper dipindah ke
+--  tabel H (`function H.foo`, call site `foo()` jadi `H.foo()`), local
+--  temporer splash + tiap tab dibungkus do...end (serverInfo di-hoist
+--  karena dipakai updater FPS di tab Settings). Main chunk kini 161
+--  local live (puncak) — di bawah target 190. TANPA hapus fitur,
+--  whitelist / panel 560x380 / animasi tidak berubah.
 --
 --  v1.3 PRIVATE (29 fitur pilihan Tiiezhu, semua premium):
 --  Combat: No Recoil/No Spread, Rapid Fire, Auto Reload, Bentuk
@@ -193,13 +205,22 @@ local ANIM = {
     QUICK_BAR = 1.0,    -- splash cepat: progress bar (total 1.5 dtk)
     GOLD_PULSE = 2.0,   -- denyut emas header, per siklus
 }
-local function TI(dur)
+-- ---------- tabel helper H (v1.5.3) ----------
+-- Semua helper yang tadinya `local function` dipindah ke tabel H.
+-- Alasan: Luau membatasi 200 local register per function; main chunk
+-- v1.5.2 punya 345 local dan Delta menolak compile ("Out of local
+-- registers ... exceeded limit 200"). `H.foo` tidak memakai register
+-- local, jadi main chunk turun di bawah 190. Perilaku TIDAK berubah:
+-- definisi tetap di tempat yang sama, call site `foo()` jadi `H.foo()`.
+local H = {}
+
+function H.TI(dur)
     return TweenInfo.new(dur, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 end
-local function tween(inst, dur, props)
+function H.tween(inst, dur, props)
     if not inst then return nil end
     local ok, tw = pcall(function()
-        local t = TweenService:Create(inst, TI(dur), props)
+        local t = TweenService:Create(inst, H.TI(dur), props)
         t:Play()
         return t
     end)
@@ -217,7 +238,7 @@ end
 -- penuh dengan warna Donghua + animasi huruf jatuh di Lua.
 local BG_PANEL_ID = "rbxassetid://0" -- Video 1: pendekar tinta + huruf jatuh
 local BG_SPLASH_ID = "rbxassetid://0" -- Video 2: pasangan api & es
-local function hasBg(id)
+function H.hasBg(id)
     return type(id) == "string" and id ~= "" and id ~= "rbxassetid://0"
 end
 
@@ -343,48 +364,39 @@ local PROFILE_NAMES = { "PvP", "Santai", "Farming" }
 local PROFILE_FILE = "DongHub_profiles.json"
 
 -- ---------- forward declarations (diisi di bawah) ----------
-local refreshAll = nil
-local setStatus = nil
-local cleanupAll = nil
-local updatePlayerList = nil
-local stopBgAnim = nil
-local setBgAnimEnabled = nil
-local walkToPos = nil
-local showHitmarker = nil
-local panicMode = nil
 local aimNextAt = 0
 local scriptAlive = true -- v1.4 (M2): loop berhenti saat Close (tombol X)
-local pushHistory = nil -- v1.4 (R11): dipanggil walkToPos saat sampai di tujuan
-local applyTheme, applyThemeMode, applyFontSize, applyGraphics, applyVolume, applyLowPoly = nil, nil, nil, nil, nil, nil -- v1.4 (M6): forward decl supaya loadProfile bisa memakainya
+ -- v1.4 (R11): dipanggil walkToPos saat sampai di tujuan
+ -- v1.4 (M6): forward decl supaya loadProfile bisa memakainya
 
 -- ---------- helpers ----------
-local function getCharacter()
+function H.getCharacter()
     return LocalPlayer.Character
 end
 
-local function getHRP()
-    local c = getCharacter()
+function H.getHRP()
+    local c = H.getCharacter()
     return c and c:FindFirstChild("HumanoidRootPart")
 end
 
-local function getHumanoid()
-    local c = getCharacter()
+function H.getHumanoid()
+    local c = H.getCharacter()
     return c and c:FindFirstChildOfClass("Humanoid")
 end
 
-local function getMouse()
+function H.getMouse()
     local ok, m = pcall(function() return LocalPlayer:GetMouse() end)
     if ok then return m end
     return nil
 end
 
-local function isAlive(char)
+function H.isAlive(char)
     if not char then return false end
     local hum = char:FindFirstChildOfClass("Humanoid")
     return hum ~= nil and hum.Health > 0
 end
 
-local function isTeammate(plr)
+function H.isTeammate(plr)
     if not S.espTeamCheck then return false end
     local ok, res = pcall(function()
         return plr.Team ~= nil and LocalPlayer.Team ~= nil and plr.Team == LocalPlayer.Team
@@ -392,15 +404,15 @@ local function isTeammate(plr)
     return ok and res
 end
 
-local function tpTo(pos, histName)
-    if S.humanMove and walkToPos then
-        local hrp0 = getHRP()
+function H.tpTo(pos, histName)
+    if S.humanMove and H.walkToPos then
+        local hrp0 = H.getHRP()
         if hrp0 and (Vector3.new(pos.X, hrp0.Position.Y, pos.Z) - hrp0.Position).Magnitude > 12 then
-            walkToPos(pos, histName) -- v1.4 (R11): riwayat dicatat saat sampai, bukan saat berangkat
+            H.walkToPos(pos, histName) -- v1.4 (R11): riwayat dicatat saat sampai, bukan saat berangkat
             return false
         end
     end
-    local hrp = getHRP()
+    local hrp = H.getHRP()
     if not hrp then return false end
     local ok = pcall(function()
         hrp.CFrame = CFrame.new(pos + Vector3.new(0, 3, 0))
@@ -408,17 +420,17 @@ local function tpTo(pos, histName)
     return ok
 end
 
-local function groundY(pos)
+function H.groundY(pos)
     local params = RaycastParams.new()
     params.FilterType = Enum.RaycastFilterType.Blacklist
-    local char = getCharacter()
+    local char = H.getCharacter()
     if char then params.FilterDescendantsInstances = { char } end
     local ray = workspace:Raycast(Vector3.new(pos.X, pos.Y + 200, pos.Z), Vector3.new(0, -400, 0), params)
     if ray then return ray.Position.Y end
     return pos.Y
 end
 
-local function clampNum(v, lo, hi)
+function H.clampNum(v, lo, hi)
     if v < lo then return lo end
     if v > hi then return hi end
     return v
@@ -426,12 +438,12 @@ end
 
 -- semua koneksi disimpan di sini supaya Close bisa memutus semuanya
 local Conns = {}
-local function track(conn)
+function H.track(conn)
     if conn then table.insert(Conns, conn) end
     return conn
 end
 
-local function disconnectAll()
+function H.disconnectAll()
     for _, conn in ipairs(Conns) do
         pcall(function() conn:Disconnect() end)
     end
@@ -440,26 +452,26 @@ end
 
 -- ---------- config save / load (Delta workspace, gagal = diam) ----------
 local CONFIG_FILE = "DongHub_config.json"
-local function canWrite()
+function H.canWrite()
     return typeof(writefile) == "function" and typeof(readfile) == "function"
 end
 
-local function saveConfig()
-    if not canWrite() then
-        if setStatus then setStatus("Simpan config: executor ini tidak dukung writefile.") end
+function H.saveConfig()
+    if not H.canWrite() then
+        if H.setStatus then H.setStatus("Simpan config: executor ini tidak dukung writefile.") end
         return false
     end
     local ok, err = pcall(function()
         writefile(CONFIG_FILE, HttpService:JSONEncode(S))
     end)
-    if setStatus then
-        setStatus(ok and "Config DongHub tersimpan." or "Gagal simpan config.")
+    if H.setStatus then
+        H.setStatus(ok and "Config DongHub tersimpan." or "Gagal simpan config.")
     end
     return ok
 end
 
-local function loadConfig()
-    if not canWrite() then return false end
+function H.loadConfig()
+    if not H.canWrite() then return false end
     local ok, data = pcall(function() return readfile(CONFIG_FILE) end)
     if not ok or not data or data == "" then return false end
     local ok2, tbl = pcall(function() return HttpService:JSONDecode(data) end)
@@ -474,7 +486,7 @@ end
 -- v1.4 (R10): debounce 0,5 dtk — geser slider 20x tidak lagi = 20x writefile
 local autoSaveLast = 0
 local autoSaveQueued = false
-local function maybeAutoSave()
+function H.maybeAutoSave()
     if not S.autoSave then return end
     local now = tick()
     if now - autoSaveLast < 0.5 then
@@ -484,12 +496,12 @@ local function maybeAutoSave()
             task.wait(0.5)
             autoSaveQueued = false
             autoSaveLast = tick()
-            pcall(saveConfig)
+            pcall(H.saveConfig)
         end)
         return
     end
     autoSaveLast = now
-    pcall(saveConfig)
+    pcall(H.saveConfig)
 end
 
 -- nilai asli (untuk restore saat Close)
@@ -517,9 +529,9 @@ pcall(function()
     HasDrawing = typeof(Drawing) == "table" and typeof(Drawing.new) == "function"
 end)
 
-local function espColorFor(plr)
+function H.espColorFor(plr)
     if plr == LocalPlayer then return C.GOLD end
-    if isTeammate(plr) then return C.JADE end
+    if H.isTeammate(plr) then return C.JADE end
     return C.RED2
 end
 
@@ -568,7 +580,7 @@ if HasDrawing then
     end)
 end
 
-local function setSquare(lines, cx, cy, half, visible)
+function H.setSquare(lines, cx, cy, half, visible)
     if not lines or not lines[1] then return end
     local pts = {
         Vector2.new(cx - half, cy - half), Vector2.new(cx + half, cy - half),
@@ -581,7 +593,7 @@ local function setSquare(lines, cx, cy, half, visible)
     end
 end
 
-local function updateFOVCircle()
+function H.updateFOVCircle()
     if not fovCircle and HasDrawing then -- v1.4 (M1): buat ulang bila pernah hilang
         pcall(function()
             fovCircle = Drawing.new("Circle")
@@ -602,18 +614,18 @@ local function updateFOVCircle()
     end
     if show and S.fovShape == 2 then
         local c = Camera.ViewportSize / 2
-        setSquare(fovSquare, c.X, c.Y, S.fovSize, true)
+        H.setSquare(fovSquare, c.X, c.Y, S.fovSize, true)
     else
-        setSquare(fovSquare, 0, 0, 0, false)
+        H.setSquare(fovSquare, 0, 0, 0, false)
     end
 end
 
 -- v1.3: lingkaran jangkauan kill aura di layar (pusat = posisi kamu)
-local function updateAuraCircle()
+function H.updateAuraCircle()
     if not auraCircleDraw then return end
     auraCircleDraw.Visible = false
     if not (S.auraCircle and S.killAura) then return end
-    local hrp = getHRP()
+    local hrp = H.getHRP()
     if not hrp then return end
     local sp, onScreen = Camera:WorldToViewportPoint(hrp.Position)
     if not onScreen or sp.Z <= 0 then return end
@@ -625,7 +637,7 @@ end
 -- ---------- ESP per pemain ----------
 local espData = {} -- [Player] = {lines={}, highlight=, billboard=, bar=, label=, arrow=}
 
-local function newLine()
+function H.newLine()
     if not HasDrawing then return nil end
     local l = nil
     pcall(function()
@@ -636,13 +648,13 @@ local function newLine()
     return l
 end
 
-local function espCreate(plr)
+function H.espCreate(plr)
     if espData[plr] then return espData[plr] end
     local e = { lines = {}, highlight = nil, billboard = nil, bar = nil, label = nil, arrow = nil }
     if HasDrawing then
         -- 4 garis box + 1 tracer + 5 garis skeleton = 10 garis
         for _ = 1, 10 do
-            local l = newLine()
+            local l = H.newLine()
             if l then table.insert(e.lines, l) end
         end
         pcall(function()
@@ -659,7 +671,7 @@ local function espCreate(plr)
     return e
 end
 
-local function espDestroy(plr)
+function H.espDestroy(plr)
     local e = espData[plr]
     if not e then return end
     for _, l in ipairs(e.lines) do
@@ -671,17 +683,17 @@ local function espDestroy(plr)
     espData[plr] = nil
 end
 
-local function espClearAll()
-    for plr, _ in pairs(espData) do espDestroy(plr) end
+function H.espClearAll()
+    for plr, _ in pairs(espData) do H.espDestroy(plr) end
     espData = {}
 end
 
-local function espAnyOn()
+function H.espAnyOn()
     return S.espBox or S.espSkeleton or S.espName or S.espHealth
         or S.espDistance or S.espTracer or S.espChams or S.espArrow
 end
 
-local function getPart(char, ...)
+function H.getPart(char, ...)
     for _, name in ipairs({...}) do
         local p = char:FindFirstChild(name)
         if p and p:IsA("BasePart") then return p end
@@ -690,9 +702,9 @@ local function getPart(char, ...)
 end
 
 -- pasang / lepas Highlight + BillboardGui sesuai toggle
-local function espEnsureInstances(plr, char)
-    local e = espCreate(plr)
-    local color = espColorFor(plr)
+function H.espEnsureInstances(plr, char)
+    local e = H.espCreate(plr)
+    local color = H.espColorFor(plr)
     if S.espChams then
         if not e.highlight or not e.highlight.Parent then
             pcall(function()
@@ -756,15 +768,15 @@ local function espEnsureInstances(plr, char)
             local hrp2 = char:FindFirstChild("HumanoidRootPart")
             local txt = ""
             if S.espName then txt = plr.DisplayName .. " (@" .. plr.Name .. ")" end
-            if S.espDistance and hrp2 and getHRP() then
-                local d = math.floor((hrp2.Position - getHRP().Position).Magnitude)
+            if S.espDistance and hrp2 and H.getHRP() then
+                local d = math.floor((hrp2.Position - H.getHRP().Position).Magnitude)
                 if txt ~= "" then txt = txt .. "  " end
                 txt = txt .. d .. "m"
             end
             e.label.Text = txt
             e.label.TextColor3 = color
             if e.bar and hum then
-                local frac = clampNum(hum.Health / math.max(hum.MaxHealth, 1), 0, 1)
+                local frac = H.clampNum(hum.Health / math.max(hum.MaxHealth, 1), 0, 1)
                 e.bar.Size = UDim2.new(frac, 0, 1, 0)
                 e.bar.Visible = S.espHealth
                 if frac > 0.5 then e.bar.BackgroundColor3 = C.JADE
@@ -782,31 +794,31 @@ local function espEnsureInstances(plr, char)
     return e
 end
 
-local function setLines(e, visible)
+function H.setLines(e, visible)
     for _, l in ipairs(e.lines) do
         pcall(function() l.Visible = visible end)
     end
 end
 
-local function hideLine(e, i)
+function H.hideLine(e, i)
     local l = e.lines[i]
     if l then l.Visible = false end
 end
 
 -- update ESP tiap frame (dipanggil dari RenderStepped)
 -- v1.2: saat Stealth ON, ESP hanya untuk pemain dalam 150 stud
-local function espInStealthRange(char)
+function H.espInStealthRange(char)
     if not S.stealth then return true end
-    local myHRP = getHRP()
+    local myHRP = H.getHRP()
     local hrp = char and char:FindFirstChild("HumanoidRootPart")
     if not myHRP or not hrp then return true end
     return (hrp.Position - myHRP.Position).Magnitude <= 150
 end
 
-local function updateESP()
-    if not espAnyOn() then
+function H.updateESP()
+    if not H.espAnyOn() then
         for _, e in pairs(espData) do
-            setLines(e, false)
+            H.setLines(e, false)
             if e.arrow then pcall(function() e.arrow.Visible = false end) end
             if e.highlight then pcall(function() e.highlight:Destroy() end) end
             if e.billboard then pcall(function() e.billboard:Destroy() end) end
@@ -817,19 +829,19 @@ local function updateESP()
         end
         return
     end
-    local myHRP = getHRP()
+    local myHRP = H.getHRP()
     local center = Camera.ViewportSize / 2
     for _, plr in ipairs(Players:GetPlayers()) do
         if plr ~= LocalPlayer then
             local char = plr.Character
-            if char and isAlive(char) and (not S.espTeamCheck or not isTeammate(plr)) and espInStealthRange(char) then
+            if char and H.isAlive(char) and (not S.espTeamCheck or not H.isTeammate(plr)) and H.espInStealthRange(char) then
                 local hrp = char:FindFirstChild("HumanoidRootPart")
                 if hrp then
-                    local e = espEnsureInstances(plr, char)
-                    local color = espColorFor(plr)
+                    local e = H.espEnsureInstances(plr, char)
+                    local color = H.espColorFor(plr)
                     local sp, onScreen = Camera:WorldToViewportPoint(hrp.Position)
                     local dist = myHRP and (hrp.Position - myHRP.Position).Magnitude or 100
-                    local scale = clampNum(1200 / math.max(dist, 10), 12, 220)
+                    local scale = H.clampNum(1200 / math.max(dist, 10), 12, 220)
                     -- Box: garis 1-4
                     if HasDrawing and S.espBox and onScreen and sp.Z > 0 then
                         local w = scale * 0.55
@@ -852,7 +864,7 @@ local function updateESP()
                             end
                         end
                     else
-                        for i = 1, 4 do hideLine(e, i) end
+                        for i = 1, 4 do H.hideLine(e, i) end
                     end
                     -- Tracer: garis 5
                     if HasDrawing and S.espTracer and onScreen and sp.Z > 0 then
@@ -864,16 +876,16 @@ local function updateESP()
                             l.Visible = true
                         end
                     else
-                        hideLine(e, 5)
+                        H.hideLine(e, 5)
                     end
                     -- Skeleton: garis 6-10
                     if HasDrawing and S.espSkeleton and onScreen and sp.Z > 0 then
-                        local head = getPart(char, "Head")
-                        local torso = getPart(char, "UpperTorso", "Torso")
-                        local lArm = getPart(char, "LeftUpperArm", "Left Arm")
-                        local rArm = getPart(char, "RightUpperArm", "Right Arm")
-                        local lLeg = getPart(char, "LeftUpperLeg", "Left Leg")
-                        local rLeg = getPart(char, "RightUpperLeg", "Right Leg")
+                        local head = H.getPart(char, "Head")
+                        local torso = H.getPart(char, "UpperTorso", "Torso")
+                        local lArm = H.getPart(char, "LeftUpperArm", "Left Arm")
+                        local rArm = H.getPart(char, "RightUpperArm", "Right Arm")
+                        local lLeg = H.getPart(char, "LeftUpperLeg", "Left Leg")
+                        local rLeg = H.getPart(char, "RightUpperLeg", "Right Leg")
                         local function vp(part)
                             if not part then return nil end
                             local v, vis = Camera:WorldToViewportPoint(part.Position)
@@ -903,7 +915,7 @@ local function updateESP()
                             end
                         end
                     else
-                        for i = 6, 10 do hideLine(e, i) end
+                        for i = 6, 10 do H.hideLine(e, i) end
                     end
                     -- Panah off-screen
                     if HasDrawing and S.espArrow and e.arrow then
@@ -924,7 +936,7 @@ local function updateESP()
             else
                 local e = espData[plr]
                 if e then
-                    setLines(e, false)
+                    H.setLines(e, false)
                     if e.arrow then pcall(function() e.arrow.Visible = false end) end
                 end
             end
@@ -933,23 +945,23 @@ local function updateESP()
 end
 
 -- hapus ESP pemain yang keluar game
-track(Players.PlayerRemoving:Connect(function(plr)
-    espDestroy(plr)
+H.track(Players.PlayerRemoving:Connect(function(plr)
+    H.espDestroy(plr)
 end))
 
 -- ============================================================
 --  COMBAT: Aimbot / Silent Aim / Triggerbot / Kill Aura / Hitbox
 -- ============================================================
 local aimPartPick = "Head" -- v1.4 (R4): satu undian Acak, dipakai getAimTarget + predictedPos
-local function getAimTarget()
+function H.getAimTarget()
     local center = Camera.ViewportSize / 2
     local best = nil
     local bestScore = nil
-    local myHRP = getHRP()
+    local myHRP = H.getHRP()
     for _, plr in ipairs(Players:GetPlayers()) do
         if plr ~= LocalPlayer then
             local char = plr.Character
-            if char and isAlive(char) and (not S.espTeamCheck or not isTeammate(plr)) then
+            if char and H.isAlive(char) and (not S.espTeamCheck or not H.isTeammate(plr)) then
                 local head = char:FindFirstChild("Head")
                 if S.aimPart == 2 then
                     aimPartPick = "Torso"
@@ -989,7 +1001,7 @@ local function getAimTarget()
     return best
 end
 
-local function predictedPos(plr)
+function H.predictedPos(plr)
     local char = plr.Character
     if not char then return nil end
     local head = char:FindFirstChild("Head")
@@ -1001,20 +1013,20 @@ local function predictedPos(plr)
     return head.Position + vel * 0.12
 end
 
-local function aimStep()
+function H.aimStep()
     if not S.aimbot then return end
     if S.humanMove then
         local now = tick()
         if now < aimNextAt then return end
         aimNextAt = now + 0.03 + math.random() * 0.04
     end
-    local target = getAimTarget()
+    local target = H.getAimTarget()
     if not target then return end
-    local pos = predictedPos(target)
+    local pos = H.predictedPos(target)
     if not pos then return end
     local cur = Camera.CFrame
     local dir = (pos - cur.Position).Unit
-    local smooth = clampNum(S.aimSmooth, 0.05, 1)
+    local smooth = H.clampNum(S.aimSmooth, 0.05, 1)
     local newLook = cur.LookVector:Lerp(dir, smooth)
     pcall(function()
         Camera.CFrame = CFrame.new(cur.Position, cur.Position + newLook)
@@ -1026,28 +1038,28 @@ end
 -- Dijaga pcall: kalau executor tidak dukung hookmetamethod,
 -- fitur ini diam-diam tidak aktif dan Aimbot biasa tetap jalan.
 -- v1.3: kotak emas di sekitar kepala target aimbot (Drawing, kalau ada)
-local function updateHitboxViz()
-    if not S.hitboxViz or not S.aimbot then setSquare(vizLines, 0, 0, 0, false) return end
-    local target = getAimTarget()
-    if not target then setSquare(vizLines, 0, 0, 0, false) return end
+function H.updateHitboxViz()
+    if not S.hitboxViz or not S.aimbot then H.setSquare(vizLines, 0, 0, 0, false) return end
+    local target = H.getAimTarget()
+    if not target then H.setSquare(vizLines, 0, 0, 0, false) return end
     local char = target.Character
     local head = char and (char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart"))
-    if not head then setSquare(vizLines, 0, 0, 0, false) return end
+    if not head then H.setSquare(vizLines, 0, 0, 0, false) return end
     local sp, onScreen = Camera:WorldToViewportPoint(head.Position)
-    if not onScreen or sp.Z <= 0 then setSquare(vizLines, 0, 0, 0, false) return end
-    setSquare(vizLines, sp.X, sp.Y, 40, true)
+    if not onScreen or sp.Z <= 0 then H.setSquare(vizLines, 0, 0, 0, false) return end
+    H.setSquare(vizLines, sp.X, sp.Y, 40, true)
 end
 
 pcall(function()
     if typeof(hookmetamethod) == "function" then
-        local mouse = getMouse()
+        local mouse = H.getMouse()
         if mouse then
             local oldIndex
             oldIndex = hookmetamethod(game, "__index", function(self, key)
                 if S.silentAim and self == mouse and (key == "Hit" or key == "Target") then
-                    local target = getAimTarget()
+                    local target = H.getAimTarget()
                     if target then
-                        local pos = predictedPos(target)
+                        local pos = H.predictedPos(target)
                         if pos then
                             if key == "Hit" then return CFrame.new(pos) end
                             if key == "Target" then
@@ -1065,22 +1077,22 @@ end)
 
 -- Triggerbot: klik otomatis saat mouse menunjuk target
 local lastTrigger = 0
-local function triggerStep()
+function H.triggerStep()
     if not S.triggerbot then return end
     local now = tick()
     if now - lastTrigger < 0.15 then return end
-    local mouse = getMouse()
+    local mouse = H.getMouse()
     if not mouse then return end
     local tgt = mouse.Target
     if not tgt then return end
     local model = tgt:FindFirstAncestorOfClass("Model")
     if not model then return end
     local plr = Players:GetPlayerFromCharacter(model)
-    if plr and plr ~= LocalPlayer and isAlive(model) then
+    if plr and plr ~= LocalPlayer and H.isAlive(model) then
         if typeof(mouse1click) == "function" then
             lastTrigger = now
             pcall(function() mouse1click() end)
-            pcall(function() if showHitmarker then showHitmarker() end end)
+            pcall(function() if H.showHitmarker then H.showHitmarker() end end)
         end
     end
 end
@@ -1088,7 +1100,7 @@ end
 -- NPC cache (untuk Kill Aura)
 local npcCache = {}
 local npcCacheAt = 0 -- v1.4 (M5): cache NPC max 1x/detik, bukan tiap 0,25 dtk
-local function refreshNPCs()
+function H.refreshNPCs()
     if tick() - npcCacheAt < 1 then return end
     npcCacheAt = tick()
     local t = {}
@@ -1104,15 +1116,15 @@ local function refreshNPCs()
     npcCache = t
 end
 
-local function nearestAuraTarget()
-    local hrp = getHRP()
+function H.nearestAuraTarget()
+    local hrp = H.getHRP()
     if not hrp then return nil end
     local best = nil
     local bestD = S.auraRange
     local function consider(model, isNPC, plr)
         -- v1.3 filter: 1 Semua, 2 Musuh saja (pemain, bukan teman), 3 Bukan NPC
         if isNPC and S.auraFilter ~= 1 then return end
-        if S.auraFilter == 2 and plr and isTeammate(plr) then return end
+        if S.auraFilter == 2 and plr and H.isTeammate(plr) then return end
         local h = model:FindFirstChild("HumanoidRootPart")
         local hum = model:FindFirstChildOfClass("Humanoid")
         if h and hum and hum.Health > 0 then
@@ -1134,16 +1146,16 @@ end
 -- HANYA bekerja di game yang damage-nya berbasis sentuhan/tool.
 -- Di game lain tombol ini tidak berpengaruh -- itu batas client.
 local auraRunning = false
-local function killAuraLoop()
+function H.killAuraLoop()
     if auraRunning then return end
     auraRunning = true
     task.spawn(function()
         while scriptAlive do -- v1.4 (M2): berhenti saat Close
             if S.killAura then
                 pcall(function()
-                    refreshNPCs()
-                    local target = nearestAuraTarget()
-                    local myHRP = getHRP()
+                    H.refreshNPCs()
+                    local target = H.nearestAuraTarget()
+                    local myHRP = H.getHRP()
                     if target and myHRP and typeof(firetouchinterest) == "function" then
                         local th = target:FindFirstChild("HumanoidRootPart")
                         if th then
@@ -1161,7 +1173,7 @@ end
 
 -- Hitbox Expander: perbesar Head target (client-side, restore saat off)
 local hitboxOrig = {}
-local function applyHitbox(on)
+function H.applyHitbox(on)
     for _, plr in ipairs(Players:GetPlayers()) do
         if plr ~= LocalPlayer and plr.Character then
             local head = plr.Character:FindFirstChild("Head")
@@ -1188,7 +1200,7 @@ local function applyHitbox(on)
     end
 end
 
-local function restoreHitbox()
+function H.restoreHitbox()
     for head, o in pairs(hitboxOrig) do
         pcall(function()
             head.Size = o.size
@@ -1204,8 +1216,8 @@ end
 local flyBV, flyBG = nil, nil
 local flyVel = Vector3.new(0, 0, 0)
 
-local function applySpeedJump()
-    local hum = getHumanoid()
+function H.applySpeedJump()
+    local hum = H.getHumanoid()
     if not hum then return end
     pcall(function()
         if S.speedOn then hum.WalkSpeed = S.walkSpeed else hum.WalkSpeed = 16 end
@@ -1213,8 +1225,8 @@ local function applySpeedJump()
     end)
 end
 
-local function setFly(on)
-    local hrp = getHRP()
+function H.setFly(on)
+    local hrp = H.getHRP()
     if on then
         if not hrp then return end
         if flyBV then pcall(function() flyBV:Destroy() end) end
@@ -1242,9 +1254,9 @@ end
 
 local lastSafePos = nil
 local staminaLast = 0 -- v1.3: throttle scan stamina (1x/detik)
-local function movementStep(dt)
-    local hrp = getHRP()
-    local hum = getHumanoid()
+function H.movementStep(dt)
+    local hrp = H.getHRP()
+    local hum = H.getHumanoid()
     if hrp and hum then
         -- Fly halus (CFrame): kecepatan dilancarkan (lerp)
         if S.fly and flyBV and flyBG then
@@ -1257,12 +1269,12 @@ local function movementStep(dt)
             if S.flyMode == 2 then
                 flyBV.Velocity = wish -- v1.3 Velocity: langsung, tanpa lerp
             else
-                flyVel = flyVel:Lerp(wish, clampNum(dt * (S.humanMove and 3 or 8), 0, 1))
+                flyVel = flyVel:Lerp(wish, H.clampNum(dt * (S.humanMove and 3 or 8), 0, 1))
                 flyBV.Velocity = flyVel
             end
             flyBG.CFrame = camCF
         end
-        if S.speedOn or S.jumpOn then applySpeedJump() end
+        if S.speedOn or S.jumpOn then H.applySpeedJump() end
         -- v1.3: auto sprint / auto jump / jalan di air / stamina / ragdoll / no recoil
         if S.autoSprint then
             pcall(function() hum:Move(Vector3.new(0, 0, -1), true) end)
@@ -1319,7 +1331,7 @@ local function movementStep(dt)
     end
     -- NoClip
     if S.noclip then
-        local c = getCharacter()
+        local c = H.getCharacter()
         if c then
             for _, part in ipairs(c:GetDescendants()) do
                 if part:IsA("BasePart") then part.CanCollide = false end
@@ -1328,17 +1340,17 @@ local function movementStep(dt)
     end
 end
 
-track(UserInputService.JumpRequest:Connect(function()
+H.track(UserInputService.JumpRequest:Connect(function()
     if S.infJump or S.bhop then
-        local hum = getHumanoid()
+        local hum = H.getHumanoid()
         if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
     end
 end))
 
 -- Bhop: lompat otomatis selama bergerak
-track(RunService.Heartbeat:Connect(function()
+H.track(RunService.Heartbeat:Connect(function()
     if S.bhop then
-        local hum = getHumanoid()
+        local hum = H.getHumanoid()
         if hum and hum.MoveDirection.Magnitude > 0.1 and hum.FloorMaterial ~= Enum.Material.Air then
             hum:ChangeState(Enum.HumanoidStateType.Jumping)
         end
@@ -1346,13 +1358,13 @@ track(RunService.Heartbeat:Connect(function()
 end))
 
 -- Click Teleport: klik kiri -> teleport ke titik yang diklik
-track(UserInputService.InputBegan:Connect(function(input, gpe)
+H.track(UserInputService.InputBegan:Connect(function(input, gpe)
     if gpe or not S.clickTP then return end
     if input.UserInputType == Enum.UserInputType.MouseButton1 then
-        local mouse = getMouse()
+        local mouse = H.getMouse()
         if mouse and mouse.Hit then
-            tpTo(mouse.Hit.Position)
-            if setStatus then setStatus("Click Teleport: pindah.") end
+            H.tpTo(mouse.Hit.Position)
+            if H.setStatus then H.setStatus("Click Teleport: pindah.") end
         end
     end
 end))
@@ -1360,7 +1372,7 @@ end))
 -- ============================================================
 --  PLAYER: Fullbright / Fog / FOV / FPS Boost / Anti-AFK / Respawn
 -- ============================================================
-local function setFullbright(on)
+function H.setFullbright(on)
     if on then
         Lighting.Brightness = 2
         Lighting.ClockTime = 14
@@ -1378,7 +1390,7 @@ local function setFullbright(on)
     end
 end
 
-local function setNoFog(on)
+function H.setNoFog(on)
     if on then
         Lighting.FogStart = 100000
         Lighting.FogEnd = 100000
@@ -1388,10 +1400,10 @@ local function setNoFog(on)
     end
 end
 
-local function applyCamFOV()
+function H.applyCamFOV()
     pcall(function() Camera.FieldOfView = S.camFOV end)
     pcall(function()
-        local hum = getHumanoid()
+        local hum = H.getHumanoid()
         if hum then
             hum.CameraMaxZoomDistance = S.zoomUnlock and S.zoomMax or 200
             hum.CameraMinZoomDistance = 0.5
@@ -1399,7 +1411,7 @@ local function applyCamFOV()
     end)
 end
 
-local function applyFPSBoost(on)
+function H.applyFPSBoost(on)
     if not on then return end
     pcall(function()
         Lighting.GlobalShadows = false
@@ -1425,7 +1437,7 @@ local function applyFPSBoost(on)
     end)
 end
 
-track(LocalPlayer.Idled:Connect(function()
+H.track(LocalPlayer.Idled:Connect(function()
     if S.antiAFK then
         pcall(function()
             VirtualUser:CaptureController()
@@ -1434,11 +1446,11 @@ track(LocalPlayer.Idled:Connect(function()
     end
 end))
 
-local function setupAutoRespawn(char)
+function H.setupAutoRespawn(char)
     if not S.autoRespawn then return end
     local hum = char:WaitForChild("Humanoid", 5)
     if not hum then return end
-    track(hum.Died:Connect(function()
+    H.track(hum.Died:Connect(function()
         task.wait(1)
         if S.autoRespawn then
             pcall(function() LocalPlayer:LoadCharacter() end)
@@ -1455,9 +1467,9 @@ local spectateIdx = 0
 local spectateTarget = nil
 local followTarget = nil
 
-local function setFreeCam(on)
+function H.setFreeCam(on)
     if on then
-        local hrp = getHRP()
+        local hrp = H.getHRP()
         if not hrp then return end
         origCamSubject = Camera.CameraSubject
         freeCamPart = Instance.new("Part")
@@ -1479,14 +1491,14 @@ local function setFreeCam(on)
             if origCamSubject then
                 Camera.CameraSubject = origCamSubject
             else
-                Camera.CameraSubject = getHumanoid()
+                Camera.CameraSubject = H.getHumanoid()
             end
             Camera.CameraType = Enum.CameraType.Custom
         end)
     end
 end
 
-local function freeCamStep(dt)
+function H.freeCamStep(dt)
     if not S.freeCam or not freeCamPart then return end
     local speed = 40
     local move = Vector3.new(0, 0, 0)
@@ -1501,21 +1513,21 @@ local function freeCamStep(dt)
     end
 end
 
-local function spectateList()
+function H.spectateList()
     local list = {}
     for _, plr in ipairs(Players:GetPlayers()) do
-        if plr ~= LocalPlayer and plr.Character and isAlive(plr.Character) then
+        if plr ~= LocalPlayer and plr.Character and H.isAlive(plr.Character) then
             table.insert(list, plr)
         end
     end
     return list
 end
 
-local function spectateApply()
-    local list = spectateList()
+function H.spectateApply()
+    local list = H.spectateList()
     if #list == 0 then
         spectateTarget = nil
-        if setStatus then setStatus("Spectate: tidak ada pemain lain.") end
+        if H.setStatus then H.setStatus("Spectate: tidak ada pemain lain.") end
         return
     end
     spectateIdx = ((spectateIdx - 1) % #list) + 1
@@ -1523,21 +1535,21 @@ local function spectateApply()
     local hum = spectateTarget.Character:FindFirstChildOfClass("Humanoid")
     if hum then
         Camera.CameraSubject = hum
-        if setStatus then setStatus("Spectate: " .. spectateTarget.Name) end
+        if H.setStatus then H.setStatus("Spectate: " .. spectateTarget.Name) end
     end
 end
 
-local function spectateStop()
+function H.spectateStop()
     spectateTarget = nil
     pcall(function()
-        Camera.CameraSubject = getHumanoid()
+        Camera.CameraSubject = H.getHumanoid()
         Camera.CameraType = Enum.CameraType.Custom
     end)
 end
 
 -- v1.4 (R12): pilih pemain terdekat otomatis
-local function pickNearestPlayer()
-    local hrp = getHRP()
+function H.pickNearestPlayer()
+    local hrp = H.getHRP()
     local best, bestD = nil, math.huge
     if hrp then
         for _, plr in ipairs(Players:GetPlayers()) do
@@ -1554,11 +1566,11 @@ local function pickNearestPlayer()
     return best
 end
 
-local function followStep()
+function H.followStep()
     if not S.follow then return end
-    if not followTarget then pickNearestPlayer() end
+    if not followTarget then H.pickNearestPlayer() end
     if not followTarget then return end
-    local hrp = getHRP()
+    local hrp = H.getHRP()
     local target = followTarget.Character
     local th = target and target:FindFirstChild("HumanoidRootPart")
     if hrp and th then
@@ -1568,7 +1580,7 @@ local function followStep()
     end
 end
 
-local function serverHop()
+function H.serverHop()
     local ok, err = pcall(function()
         local url = "https://games.roblox.com/v1/games/" .. tostring(game.PlaceId) .. "/servers/Public?limit=100"
         local body = HttpService:GetAsync(url)
@@ -1586,12 +1598,12 @@ local function serverHop()
         end
     end)
     if not ok then
-        if setStatus then setStatus("Server Hop gagal, coba Rejoin.") end
+        if H.setStatus then H.setStatus("Server Hop gagal, coba Rejoin.") end
         pcall(function() TeleportService:Teleport(game.PlaceId) end)
     end
 end
 
-local function rejoin()
+function H.rejoin()
     pcall(function() TeleportService:Teleport(game.PlaceId) end)
 end
 
@@ -1609,7 +1621,7 @@ end
 local VIM = nil
 pcall(function() VIM = game:GetService("VirtualInputManager") end)
 
-local function getGuiParent2()
+function H.getGuiParent2()
     local ok, h = pcall(function() return gethui() end)
     if ok and h then return h end
     return LocalPlayer:WaitForChild("PlayerGui")
@@ -1618,47 +1630,47 @@ end
 -- ---------- v1.2: jalan bertahap (Mode Jalan, 3 stud + raycast) ----------
 -- Dipakai tpTo saat Gerakan Manusiawi ON: teleport besar diganti
 -- jalan langkah kecil supaya jarak di server terakumulasi normal.
-walkToPos = function(target, histName)
-    local hrp = getHRP()
-    local hum = getHumanoid()
+H.walkToPos = function(target, histName)
+    local hrp = H.getHRP()
+    local hum = H.getHumanoid()
     if not hrp or not hum then return false end
-    local dest = Vector3.new(target.X, groundY(target), target.Z)
+    local dest = Vector3.new(target.X, H.groundY(target), target.Z)
     task.spawn(function()
         local guard = 0
         while guard < 600 do
             guard = guard + 1
             if not S.humanMove then break end
-            local cur = getHRP()
-            local h2 = getHumanoid()
+            local cur = H.getHRP()
+            local h2 = H.getHumanoid()
             if not cur or not h2 then break end
             local flat = Vector3.new(dest.X, cur.Position.Y, dest.Z)
             local d = (flat - cur.Position).Magnitude
             if d < 4 then
                 pcall(function() cur.CFrame = CFrame.new(dest + Vector3.new(0, 3, 0)) end)
-                if histName and pushHistory then pcall(function() pushHistory(histName, dest) end) end -- v1.4 (R11): riwayat dicatat saat sampai
+                if histName and H.pushHistory then pcall(function() H.pushHistory(histName, dest) end) end -- v1.4 (R11): riwayat dicatat saat sampai
                 break
             end
             local step = (flat - cur.Position).Unit * 3
             local nextPos = cur.Position + step
-            nextPos = Vector3.new(nextPos.X, groundY(nextPos) + 3, nextPos.Z)
+            nextPos = Vector3.new(nextPos.X, H.groundY(nextPos) + 3, nextPos.Z)
             pcall(function() h2:MoveTo(nextPos) end)
             local waited = 0
             while waited < 1 do
                 task.wait(0.1)
                 waited = waited + 0.1
-                local c2 = getHRP()
+                local c2 = H.getHRP()
                 if not c2 then break end
                 if (Vector3.new(nextPos.X, c2.Position.Y, nextPos.Z) - c2.Position).Magnitude < 2 then break end
             end
         end
-        if setStatus then setStatus("Jalan bertahap: sampai di tujuan.") end
+        if H.setStatus then H.setStatus("Jalan bertahap: sampai di tujuan.") end
     end)
     return true
 end
 
 -- ---------- v1.2: Stealth Mode ----------
 local stealthPrev = nil
-local function setStealth(on)
+function H.setStealth(on)
     S.stealth = on
     if on then
         stealthPrev = {
@@ -1670,10 +1682,10 @@ local function setStealth(on)
         S.aimSmooth = math.max(S.aimSmooth, 0.7)
         S.killAura = false
         S.triggerbot = false
-        if S.hitbox then applyHitbox(false) end
+        if S.hitbox then H.applyHitbox(false) end
         S.hitbox = false
-        applySpeedJump()
-        if setStatus then setStatus("Stealth ON: speed/aim dibatasi, aura+trigger+hitbox mati, ESP max 150 stud.") end
+        H.applySpeedJump()
+        if H.setStatus then H.setStatus("Stealth ON: speed/aim dibatasi, aura+trigger+hitbox mati, ESP max 150 stud.") end
     else
         if stealthPrev then
             S.walkSpeed = stealthPrev.walkSpeed
@@ -1683,14 +1695,14 @@ local function setStealth(on)
             S.triggerbot = stealthPrev.triggerbot
             if stealthPrev.hitbox then
                 S.hitbox = true
-                applyHitbox(true)
+                H.applyHitbox(true)
             end
             stealthPrev = nil
         end
-        applySpeedJump()
-        if setStatus then setStatus("Stealth OFF: setting kamu dikembalikan.") end
+        H.applySpeedJump()
+        if H.setStatus then H.setStatus("Stealth OFF: setting kamu dikembalikan.") end
     end
-    pcall(refreshAll)
+    pcall(H.refreshAll)
 end
 
 -- ---------- v1.2 (1): Radar Minimap 360 ----------
@@ -1698,7 +1710,7 @@ local radarGui = nil
 local radarFrame = nil
 local radarDots = {}
 local radarLastUpdate = 0
-local function setRadarEnabled(on)
+function H.setRadarEnabled(on)
     S.radar = on
     if on then
         pcall(function()
@@ -1708,7 +1720,7 @@ local function setRadarEnabled(on)
                 radarGui.ResetOnSpawn = false
                 radarGui.IgnoreGuiInset = true
                 radarGui.DisplayOrder = 998
-                radarGui.Parent = getGuiParent2()
+                radarGui.Parent = H.getGuiParent2()
                 radarFrame = Instance.new("Frame")
                 radarFrame.Name = "Radar"
                 radarFrame.Size = UDim2.new(0, 120, 0, 120)
@@ -1751,20 +1763,20 @@ local function setRadarEnabled(on)
         pcall(function() if radarGui then radarGui.Enabled = false end end)
     end
 end
-local function stopRadar()
+function H.stopRadar()
     S.radar = false
     pcall(function() if radarGui then radarGui:Destroy() end end)
     radarGui = nil
     radarFrame = nil
     radarDots = {}
 end
-local function updateRadar()
+function H.updateRadar()
     if not S.radar or not radarFrame then return end
     local now = tick()
     if now - radarLastUpdate < 0.1 then return end
     radarLastUpdate = now
     pcall(function()
-        local myHRP = getHRP()
+        local myHRP = H.getHRP()
         if not myHRP then return end
         local used = {}
         for _, plr in ipairs(Players:GetPlayers()) do
@@ -1788,7 +1800,7 @@ local function updateRadar()
                         end
                         local scale = (60 * S.radarZoom) / math.max(S.radarRange, 1)
                         dot.Position = UDim2.new(0, 60 + rel.X * scale - 3, 0, 60 + rel.Z * scale - 3)
-                        dot.BackgroundColor3 = isTeammate(plr) and C.JADE or C.RED2
+                        dot.BackgroundColor3 = H.isTeammate(plr) and C.JADE or C.RED2
                         dot.Visible = true
                         used[plr] = true
                     end
@@ -1801,13 +1813,13 @@ local function updateRadar()
     end)
 end
 -- v1.4 (R8): hapus dot radar pemain yang keluar, jangan cuma disembunyikan
-track(Players.PlayerRemoving:Connect(function(plr)
+H.track(Players.PlayerRemoving:Connect(function(plr)
     local dot = radarDots[plr]
     if dot then pcall(function() dot:Destroy() end) radarDots[plr] = nil end
 end))
 
 -- ---------- v1.2 (2): ESP Item / Peti / NPC / Boss ----------
-local function itemEspColor(name)
+function H.itemEspColor(name)
     local n = string.lower(name)
     if string.find(n, "boss", 1, true) then return C.RED2 end
     if string.find(n, "fruit", 1, true) or string.find(n, "buah", 1, true) then return Color3.fromRGB(255, 80, 200) end
@@ -1816,30 +1828,30 @@ local function itemEspColor(name)
 end
 local itemEspGuis = {}
 local itemEspLast = 0
-local function itemEspEnabled()
+function H.itemEspEnabled()
     return S.espItem or S.espChest or S.espNPC or S.espBoss
 end
-local function clearItemESP()
+function H.clearItemESP()
     for _, g in pairs(itemEspGuis) do pcall(function() g:Destroy() end) end
     itemEspGuis = {}
 end
-local function stopItemESP()
+function H.stopItemESP()
     S.espItem = false
     S.espChest = false
     S.espNPC = false
     S.espBoss = false
-    clearItemESP()
+    H.clearItemESP()
 end
-local function setItemESPEnabled()
-    if not itemEspEnabled() then clearItemESP() end
+function H.setItemESPEnabled()
+    if not H.itemEspEnabled() then H.clearItemESP() end
 end
-local function updateItemESP()
-    if not itemEspEnabled() then return end
+function H.updateItemESP()
+    if not H.itemEspEnabled() then return end
     local now = tick()
     if now - itemEspLast < 1 then return end
     itemEspLast = now
     pcall(function()
-        local myHRP = getHRP()
+        local myHRP = H.getHRP()
         local found = {}
         local count = 0
         for _, desc in ipairs(workspace:GetDescendants()) do
@@ -1873,7 +1885,7 @@ local function updateItemESP()
                             local t = Instance.new("TextLabel")
                             t.Size = UDim2.new(1, 0, 1, 0)
                             t.BackgroundTransparency = 1
-                            t.TextColor3 = itemEspColor(name)
+                            t.TextColor3 = H.itemEspColor(name)
                             t.TextSize = 13
                             t.Font = Enum.Font.SourceSansBold
                             t.Parent = g
@@ -1899,29 +1911,29 @@ end
 local crossLines = {}
 local hitLines = {}
 local hitUntil = 0
-local function crossColor()
+function H.crossColor()
     if S.crosshairColor == 2 then return C.RED2 end
     if S.crosshairColor == 3 then return C.JADE end
     return C.GOLD2
 end
-local function setCrosshairEnabled(on)
+function H.setCrosshairEnabled(on)
     S.crosshair = on
     if not on then
         for _, l in ipairs(crossLines) do pcall(function() l.Visible = false end) end
         for _, l in ipairs(hitLines) do pcall(function() l.Visible = false end) end
     end
 end
-local function removeCrosshair()
+function H.removeCrosshair()
     for _, l in ipairs(crossLines) do pcall(function() l:Remove() end) end
     for _, l in ipairs(hitLines) do pcall(function() l:Remove() end) end
     crossLines = {}
     hitLines = {}
 end
-showHitmarker = function()
+H.showHitmarker = function()
     if not S.hitmarker then return end
     hitUntil = tick() + 0.15
 end
-local function updateCrosshair()
+function H.updateCrosshair()
     if not HasDrawing then return end
     if #crossLines == 0 then
         pcall(function()
@@ -1943,7 +1955,7 @@ local function updateCrosshair()
     local c = Camera.ViewportSize / 2
     if S.crosshair then
         local gap, len = 8, 12
-        local col = crossColor()
+        local col = H.crossColor()
         local segs = {
             { Vector2.new(c.X, c.Y - gap - len), Vector2.new(c.X, c.Y - gap) },
             { Vector2.new(c.X, c.Y + gap), Vector2.new(c.X, c.Y + gap + len) },
@@ -1976,75 +1988,75 @@ end
 
 -- ---------- v1.2 (5): Profil Config PvP / Santai / Farming ----------
 local PROFILE_KEYS = { "silentAim", "aimbot", "aimSmooth", "fovSize", "aimPriority", "hitbox", "triggerbot", "killAura", "auraRange", "espBox", "espSkeleton", "espName", "espHealth", "espDistance", "espTracer", "espChams", "espArrow", "fly", "flySpeed", "walkSpeed", "jumpPower", "speedOn", "jumpOn", "fullbright", "noFog", "camFOV", "fpsBoost", "radar", "espItem", "espChest", "espNPC", "espBoss", "aimPart", "aimMaxDist", "crosshair", "autoClick", "autoCPS", "enemyAlert", "alertDist", "stealth", "humanMove", "bladeParry", "noRecoil", "rapidFire", "autoReload", "fovShape", "auraFilter", "auraCircle", "hitboxViz", "autoSprint", "autoJump", "flyMode", "walkWater", "swimSpeed", "speedPreset", "jumpPreset", "staminaMode", "antiRagdoll", "autoFarm", "farmRadius", "followDist", "zoomUnlock", "zoomMax", "themeColor", "themeMode", "fontSize", "graphicsPreset", "lowPoly", "batteryMode", "volume", "emoteId", "panelLock", "autoSave", "radarRange", "radarZoom", "fovVisible", "espTeamCheck", "hitmarker", "crosshairColor", "timeCycle", "autoRejoin", "watermark", "bgAnim", "splashLong", "spectate", "follow", "freeCam", "hideWatermark", "hitboxSize", "infJump", "noclip", "antiAFK", "antiFall", "antiVoid", "autoRespawn", "bhop", "clickTP", "openKey", "watermarkStats" }
-local function loadProfiles()
-    if not canWrite() then return {} end
+function H.loadProfiles()
+    if not H.canWrite() then return {} end
     local ok, data = pcall(function() return readfile(PROFILE_FILE) end)
     if not ok or not data or data == "" then return {} end
     local ok2, tbl = pcall(function() return HttpService:JSONDecode(data) end)
     if ok2 and type(tbl) == "table" then return tbl end
     return {}
 end
-local function saveProfile(slot)
+function H.saveProfile(slot)
     local name = PROFILE_NAMES[slot] or ("Slot " .. tostring(slot))
-    local profs = loadProfiles()
+    local profs = H.loadProfiles()
     local snap = {}
     for _, k in ipairs(PROFILE_KEYS) do snap[k] = S[k] end
     profs[name] = snap
     local ok = false
-    if canWrite() then ok = pcall(function() writefile(PROFILE_FILE, HttpService:JSONEncode(profs)) end) end
-    if setStatus then setStatus(ok and ("Profil " .. name .. " tersimpan.") or "Gagal simpan profil (executor tidak dukung writefile).") end
+    if H.canWrite() then ok = pcall(function() writefile(PROFILE_FILE, HttpService:JSONEncode(profs)) end) end
+    if H.setStatus then H.setStatus(ok and ("Profil " .. name .. " tersimpan.") or "Gagal simpan profil (executor tidak dukung writefile).") end
     return ok
 end
-local function loadProfile(slot)
+function H.loadProfile(slot)
     local name = PROFILE_NAMES[slot] or ("Slot " .. tostring(slot))
-    local profs = loadProfiles()
+    local profs = H.loadProfiles()
     local snap = profs[name]
     if type(snap) ~= "table" then
-        if setStatus then setStatus("Profil " .. name .. " belum ada. Simpan dulu.") end
+        if H.setStatus then H.setStatus("Profil " .. name .. " belum ada. Simpan dulu.") end
         return false
     end
     for k, v in pairs(snap) do
         if S[k] ~= nil and type(v) == type(S[k]) then S[k] = v end
     end
-    pcall(applySpeedJump)
-    pcall(applyCamFOV)
-    pcall(applyTheme) -- v1.4 (M6): profil ikut memulihkan tema/font/grafik/volume
-    pcall(applyThemeMode)
-    pcall(applyFontSize)
-    pcall(applyGraphics)
-    pcall(applyVolume)
-    if S.lowPoly then pcall(function() applyLowPoly(true) end) end
-    pcall(setItemESPEnabled)
-    if S.hitbox then pcall(function() applyHitbox(true) end) end
-    if S.radar then setRadarEnabled(true) else setRadarEnabled(false) end
-    if S.crosshair then setCrosshairEnabled(true) else setCrosshairEnabled(false) end
-    pcall(refreshAll)
-    if setStatus then setStatus("Profil " .. name .. " dimuat.") end
+    pcall(H.applySpeedJump)
+    pcall(H.applyCamFOV)
+    pcall(H.applyTheme) -- v1.4 (M6): profil ikut memulihkan tema/font/grafik/volume
+    pcall(H.applyThemeMode)
+    pcall(H.applyFontSize)
+    pcall(H.applyGraphics)
+    pcall(H.applyVolume)
+    if S.lowPoly then pcall(function() H.applyLowPoly(true) end) end
+    pcall(H.setItemESPEnabled)
+    if S.hitbox then pcall(function() H.applyHitbox(true) end) end
+    if S.radar then H.setRadarEnabled(true) else H.setRadarEnabled(false) end
+    if S.crosshair then H.setCrosshairEnabled(true) else H.setCrosshairEnabled(false) end
+    pcall(H.refreshAll)
+    if H.setStatus then H.setStatus("Profil " .. name .. " dimuat.") end
     return true
 end
-local function deleteProfile(slot)
+function H.deleteProfile(slot)
     local name = PROFILE_NAMES[slot] or ("Slot " .. tostring(slot))
-    local profs = loadProfiles()
+    local profs = H.loadProfiles()
     profs[name] = nil
-    if canWrite() then pcall(function() writefile(PROFILE_FILE, HttpService:JSONEncode(profs)) end) end
-    if setStatus then setStatus("Profil " .. name .. " dihapus.") end
+    if H.canWrite() then pcall(function() writefile(PROFILE_FILE, HttpService:JSONEncode(profs)) end) end
+    if H.setStatus then H.setStatus("Profil " .. name .. " dihapus.") end
 end
 
 -- ---------- v1.2 (6): Auto Rejoin (maks 3x, tidak loop selamanya) ----------
 local rejoinAttempts = 0
 local rejoinArmed = false -- v1.4 (R7): jangan pasang handler 2x
-local function armAutoRejoin()
+function H.armAutoRejoin()
     if rejoinArmed then return end
     rejoinArmed = true
     pcall(function()
-        track(TeleportService.TeleportInitFailed:Connect(function(plr, result, msg)
+        H.track(TeleportService.TeleportInitFailed:Connect(function(plr, result, msg)
             if not S.autoRejoin then return end
             if rejoinAttempts >= 3 then
-                if setStatus then setStatus("Auto Rejoin: sudah 3x gagal, berhenti.") end
+                if H.setStatus then H.setStatus("Auto Rejoin: sudah 3x gagal, berhenti.") end
                 return
             end
             rejoinAttempts = rejoinAttempts + 1
-            if setStatus then setStatus("Auto Rejoin: coba lagi (" .. tostring(rejoinAttempts) .. "/3) dalam 5 detik...") end
+            if H.setStatus then H.setStatus("Auto Rejoin: coba lagi (" .. tostring(rejoinAttempts) .. "/3) dalam 5 detik...") end
             task.wait(5)
             if S.autoRejoin then pcall(function() TeleportService:Teleport(game.PlaceId) end) end
         end))
@@ -2058,7 +2070,7 @@ local KNOWN_GAMES = {
 }
 local gameInfoText = "Game: belum dideteksi"
 local gameModuleStatus = "Belum dideteksi"
-local function detectGame()
+function H.detectGame()
     local pid = game.PlaceId
     local name = KNOWN_GAMES[pid] or ("Game PlaceId " .. tostring(pid))
     gameInfoText = "Game: " .. name .. " (PlaceId " .. tostring(pid) .. ")"
@@ -2069,33 +2081,33 @@ local function detectGame()
     else
         gameModuleStatus = "Saran: Profil Santai. Tidak ada modul khusus untuk game ini."
     end
-    if setStatus then setStatus("Game Detector: " .. gameInfoText .. ". " .. gameModuleStatus) end
+    if H.setStatus then H.setStatus("Game Detector: " .. gameInfoText .. ". " .. gameModuleStatus) end
     return name
 end
-local function activateGameModule()
-    local name = detectGame()
+function H.activateGameModule()
+    local name = H.detectGame()
     if name == "Blox Fruits" then
         S.espItem = true
-        setItemESPEnabled()
-        pcall(refreshAll)
-        if setStatus then setStatus("Modul Blox Fruits: Fruit ESP diaktifkan (cari objek 'Fruit' di dunia).") end
+        H.setItemESPEnabled()
+        pcall(H.refreshAll)
+        if H.setStatus then H.setStatus("Modul Blox Fruits: Fruit ESP diaktifkan (cari objek 'Fruit' di dunia).") end
     elseif name == "Blade Ball" then
         S.bladeParry = true
-        pcall(refreshAll)
-        if setStatus then setStatus("Modul Blade Ball: Auto Parry diaktifkan. Tes di game, kalau bola tidak di-parry berarti nama objeknya beda.") end
+        pcall(H.refreshAll)
+        if H.setStatus then H.setStatus("Modul Blade Ball: Auto Parry diaktifkan. Tes di game, kalau bola tidak di-parry berarti nama objeknya beda.") end
     else
-        if setStatus then setStatus("Tidak ada modul khusus untuk game ini. DongHub tetap jalan universal.") end
+        if H.setStatus then H.setStatus("Tidak ada modul khusus untuk game ini. DongHub tetap jalan universal.") end
     end
 end
 local parryRunning = false
-local function bladeBallParryLoop()
+function H.bladeBallParryLoop()
     if parryRunning then return end
     parryRunning = true
     task.spawn(function()
         while scriptAlive do -- v1.4 (M2): berhenti saat Close
             if S.bladeParry then
                 pcall(function()
-                    local hrp = getHRP()
+                    local hrp = H.getHRP()
                     if hrp then
                         for _, d in ipairs(workspace:GetDescendants()) do
                             if d:IsA("BasePart") and (d.Name == "Ball" or d.Name == "BlastBall") then
@@ -2126,7 +2138,7 @@ end
 
 -- ---------- v1.2 (9): Auto Clicker / Auto Fire ----------
 local autoClickRunning = false
-local function autoClickLoop()
+function H.autoClickLoop()
     if autoClickRunning then return end
     autoClickRunning = true
     task.spawn(function()
@@ -2145,27 +2157,27 @@ local function autoClickLoop()
         end
     end)
 end
-local function stopAutoClick()
+function H.stopAutoClick()
     S.autoClick = false
 end
 
 -- ---------- v1.2 (10): Notifikasi Musuh Dekat ----------
 local lastAlertAt = 0
 local alertText = nil
-local function removeAlertText()
+function H.removeAlertText()
     pcall(function() if alertText then alertText:Remove() end end)
     alertText = nil
 end
-local function checkEnemyAlert()
+function H.checkEnemyAlert()
     if not S.enemyAlert then return end
     local now = tick()
     if now - lastAlertAt < 5 then return end
-    local myHRP = getHRP()
+    local myHRP = H.getHRP()
     if not myHRP then return end
     local nearest, nearestD = nil, S.alertDist
     pcall(function()
         for _, plr in ipairs(Players:GetPlayers()) do
-            if plr ~= LocalPlayer and plr.Character and isAlive(plr.Character) and not isTeammate(plr) then
+            if plr ~= LocalPlayer and plr.Character and H.isAlive(plr.Character) and not H.isTeammate(plr) then
                 local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
                 if hrp then
                     local d = (hrp.Position - myHRP.Position).Magnitude
@@ -2176,7 +2188,7 @@ local function checkEnemyAlert()
     end)
     if nearest then
         lastAlertAt = now
-        if setStatus then setStatus("PERINGATAN: " .. nearest.Name .. " dekat! (" .. tostring(math.floor(nearestD)) .. " stud)") end
+        if H.setStatus then H.setStatus("PERINGATAN: " .. nearest.Name .. " dekat! (" .. tostring(math.floor(nearestD)) .. " stud)") end
         if HasDrawing then
             pcall(function()
                 if not alertText then
@@ -2207,11 +2219,11 @@ end
 --  tool/ammo/item yang dicari, fitur diam saja, bukan error.
 -- ============================================================
 local dashLast = 0
-local function doDash()
-    local hrp = getHRP()
+function H.doDash()
+    local hrp = H.getHRP()
     if not hrp then return end
     if tick() - dashLast < 2 then
-        if setStatus then setStatus("Dash: cooldown, tunggu sebentar.") end
+        if H.setStatus then H.setStatus("Dash: cooldown, tunggu sebentar.") end
         return
     end
     dashLast = tick()
@@ -2220,18 +2232,18 @@ local function doDash()
         hrp.CFrame = hrp.CFrame + cf.LookVector * 12 + Vector3.new(0, 2, 0)
         hrp.AssemblyLinearVelocity = cf.LookVector * 60
     end)
-    if setStatus then setStatus("Dash!") end
+    if H.setStatus then H.setStatus("Dash!") end
 end
 
 local rapidFireRunning = false -- v1.4 (M2): cegah loop ganda
-local function rapidFireLoop()
+function H.rapidFireLoop()
     if rapidFireRunning then return end
     rapidFireRunning = true
     task.spawn(function()
         while scriptAlive do -- v1.4 (M2): berhenti saat Close
             if S.rapidFire then
                 pcall(function()
-                    local char = getCharacter()
+                    local char = H.getCharacter()
                     local tool = char and char:FindFirstChildOfClass("Tool")
                     if tool then tool:Activate() end
                 end)
@@ -2242,14 +2254,14 @@ local function rapidFireLoop()
 end
 
 local autoReloadRunning = false -- v1.4 (M2): cegah loop ganda
-local function autoReloadLoop()
+function H.autoReloadLoop()
     if autoReloadRunning then return end
     autoReloadRunning = true
     task.spawn(function()
         while scriptAlive do -- v1.4 (M2): berhenti saat Close
             if S.autoReload then
                 pcall(function()
-                    local char = getCharacter()
+                    local char = H.getCharacter()
                     local tool = char and char:FindFirstChildOfClass("Tool")
                     if tool then
                         for _, v in ipairs(tool:GetDescendants()) do
@@ -2272,14 +2284,14 @@ local function autoReloadLoop()
 end
 
 local autoFarmRunning = false -- v1.4 (M2): cegah loop ganda
-local function autoFarmLoop()
+function H.autoFarmLoop()
     if autoFarmRunning then return end
     autoFarmRunning = true
     task.spawn(function()
         while scriptAlive do -- v1.4 (M2): berhenti saat Close
             if S.autoFarm then
                 pcall(function()
-                    local hrp = getHRP()
+                    local hrp = H.getHRP()
                     if hrp then
                         local count = 0
                         for _, d in ipairs(workspace:GetDescendants()) do
@@ -2308,8 +2320,8 @@ local function autoFarmLoop()
     end)
 end
 
-local function playEmote()
-    local hum = getHumanoid()
+function H.playEmote()
+    local hum = H.getHumanoid()
     if not hum then return end
     local id = EMOTE_IDS[S.emoteId] or EMOTE_IDS[1]
     pcall(function()
@@ -2318,43 +2330,43 @@ local function playEmote()
         local track = hum:LoadAnimation(anim)
         track:Play()
     end)
-    if setStatus then setStatus("Emote: " .. (EMOTE_NAMES[S.emoteId] or "?") .. " (best-effort).") end
+    if H.setStatus then H.setStatus("Emote: " .. (EMOTE_NAMES[S.emoteId] or "?") .. " (best-effort).") end
 end
 
 local tpSlots = { nil, nil, nil, nil, nil }
 local tpHistory = {} -- {name=, pos=} max 5, terbaru dulu
 
-pushHistory = function(name, pos)
+H.pushHistory = function(name, pos)
     table.insert(tpHistory, 1, { name = name, pos = pos })
     while #tpHistory > 5 do table.remove(tpHistory) end
-    if updatePlayerList then updatePlayerList() end
+    if H.updatePlayerList then H.updatePlayerList() end
 end
 
-local function saveSlot(i)
-    local hrp = getHRP()
+function H.saveSlot(i)
+    local hrp = H.getHRP()
     if not hrp then return end
     tpSlots[i] = hrp.Position
-    if setStatus then setStatus("Slot " .. tostring(i) .. " tersimpan.") end
-    if updatePlayerList then updatePlayerList() end
+    if H.setStatus then H.setStatus("Slot " .. tostring(i) .. " tersimpan.") end
+    if H.updatePlayerList then H.updatePlayerList() end
 end
 
-local function loadSlot(i)
+function H.loadSlot(i)
     local pos = tpSlots[i]
     if not pos then
-        if setStatus then setStatus("Slot " .. tostring(i) .. " masih kosong.") end
+        if H.setStatus then H.setStatus("Slot " .. tostring(i) .. " masih kosong.") end
         return
     end
-    if tpTo(pos) then pushHistory("Slot " .. tostring(i), pos) end
+    if H.tpTo(pos) then H.pushHistory("Slot " .. tostring(i), pos) end
 end
 
-local function tpToPlayer(plr)
+function H.tpToPlayer(plr)
     local char = plr and plr.Character
     local th = char and char:FindFirstChild("HumanoidRootPart")
     if not th then
-        if setStatus then setStatus("Teleport gagal: pemain belum spawn.") end
+        if H.setStatus then H.setStatus("Teleport gagal: pemain belum spawn.") end
         return
     end
-    if tpTo(th.Position, plr.Name) then pushHistory(plr.Name, th.Position) end
+    if H.tpTo(th.Position, plr.Name) then H.pushHistory(plr.Name, th.Position) end
 end
 
 -- ============================================================
@@ -2399,7 +2411,7 @@ watermark.Size = UDim2.new(0, 330, 0, 24)
 watermark.Position = UDim2.new(1, -340, 0, 8)
 watermark.BackgroundColor3 = C.PANEL
 watermark.BackgroundTransparency = 0.25
-watermark.Text = "DongHub v1.5.2 Private -- by Tiiezhu"
+watermark.Text = "DongHub v1.5.3 Private -- by Tiiezhu"
 watermark.TextColor3 = C.GOLD
 watermark.TextSize = 13
 watermark.Font = Enum.Font.SourceSansBold
@@ -2462,7 +2474,7 @@ end
 -- tampil dengan warna Donghua seperti v1.0.
 local bgImage = nil
 pcall(function()
-    if hasBg(BG_PANEL_ID) then
+    if H.hasBg(BG_PANEL_ID) then
         local img = Instance.new("ImageLabel")
         img.Name = "DongHubBg"
         img.Size = UDim2.new(1, 0, 1, 0)
@@ -2512,7 +2524,7 @@ for i = 1, 10 do
     })
 end
 local bgAnimActive = false
-local function bgCharReset(ch, randomY)
+function H.bgCharReset(ch, randomY)
     ch.x = math.random(0, PANEL_W - 30)
     if randomY then
         ch.y = math.random(-PANEL_H, 0)
@@ -2523,7 +2535,7 @@ local function bgCharReset(ch, randomY)
     ch.label.Position = UDim2.new(0, ch.x, 0, ch.y)
     ch.label.TextTransparency = 0.2
 end
-local function startBgAnim()
+function H.startBgAnim()
     if bgAnimActive then return end
     bgAnimActive = true
     task.spawn(function()
@@ -2532,7 +2544,7 @@ local function startBgAnim()
                 for _, ch in ipairs(bgChars) do
                     ch.label.Visible = true
                     ch.y = ch.y + ch.speed * 0.05
-                    if ch.y > PANEL_H then bgCharReset(ch, false) end
+                    if ch.y > PANEL_H then H.bgCharReset(ch, false) end
                     local fade = 0
                     if ch.y > PANEL_H - 80 then
                         fade = (ch.y - (PANEL_H - 80)) / 80
@@ -2549,14 +2561,14 @@ local function startBgAnim()
         end
     end)
 end
-stopBgAnim = function()
+H.stopBgAnim = function()
     bgAnimActive = false
     for _, ch in ipairs(bgChars) do
         pcall(function() ch.label.Visible = false end)
     end
 end
-setBgAnimEnabled = function(on)
-    if on then startBgAnim() else stopBgAnim() end
+H.setBgAnimEnabled = function(on)
+    if on then H.startBgAnim() else H.stopBgAnim() end
 end
 
 -- ---------- header 42 px ----------
@@ -2584,7 +2596,7 @@ local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, -110, 0, HEADER_H)
 title.Position = UDim2.new(0, 14, 0, 0)
 title.BackgroundTransparency = 1
-title.Text = "DongHub  v1.5.2 Private  --  by Tiiezhu"
+title.Text = "DongHub  v1.5.3 Private  --  by Tiiezhu"
 title.TextColor3 = C.GOLD2
 title.TextSize = 18
 title.Font = Enum.Font.SourceSansBold
@@ -2660,7 +2672,7 @@ local REG_CTX = nil
 local searchBox = nil
 local searchResults = nil
 
-local function panelTargetSize()
+function H.panelTargetSize()
     if minimized then return UDim2.new(0, PANEL_W, 0, HEADER_H) end
     return UDim2.new(0, PANEL_W, 0, PANEL_H)
 end
@@ -2703,12 +2715,12 @@ statusLabel.TextXAlignment = Enum.TextXAlignment.Left
 statusLabel.TextWrapped = true
 statusLabel.Parent = contentFrames["Settings"]
 
-setStatus = function(t)
+H.setStatus = function(t)
     if statusLabel then statusLabel.Text = t end
 end
 
 -- ---------- tab switching (tween 0.20 dtk, Quad, Out) ----------
-local function showTab(name)
+function H.showTab(name)
     currentTab = name
     if searchResults then searchResults.Visible = false end
     if sidebar then sidebar.Visible = not minimized end
@@ -2717,7 +2729,7 @@ local function showTab(name)
         sc.Visible = active and not minimized
         if active then
             sc.Position = UDim2.new(0, SIDEBAR_W + 12, 0, HEADER_H + SEARCH_H)
-            tween(sc, ANIM.TAB, { Position = UDim2.new(0, SIDEBAR_W, 0, HEADER_H + SEARCH_H) })
+            H.tween(sc, ANIM.TAB, { Position = UDim2.new(0, SIDEBAR_W, 0, HEADER_H + SEARCH_H) })
         end
     end
     for tabName, btn in pairs(tabButtons) do
@@ -2746,13 +2758,13 @@ for _, tabName in ipairs(TABS) do
     tabButtons[tabName] = b
     b.MouseButton1Click:Connect(function()
         if searchBox then searchBox.Text = "" end
-        showTab(tabName)
+        H.showTab(tabName)
     end)
 end
-showTab("Combat")
+H.showTab("Combat")
 
 -- ---------- buka / tutup panel (tween 0.35 dtk, Quad, Out) ----------
-local function openPanel()
+function H.openPanel()
     if panelVisible then return end
     panelVisible = true
     frame.Visible = true
@@ -2761,13 +2773,13 @@ local function openPanel()
         sc.Visible = (not minimized) and (tabName == currentTab)
     end
     frame.Size = UDim2.new(0, PANEL_W, 0, 0)
-    tween(frame, ANIM.PANEL, { Size = panelTargetSize() })
+    H.tween(frame, ANIM.PANEL, { Size = H.panelTargetSize() })
 end
 
-local function closePanel()
+function H.closePanel()
     if not panelVisible then return end
     panelVisible = false
-    local tw = tween(frame, ANIM.PANEL, { Size = UDim2.new(0, PANEL_W, 0, 0) })
+    local tw = H.tween(frame, ANIM.PANEL, { Size = UDim2.new(0, PANEL_W, 0, 0) })
     if tw then
         tw.Completed:Connect(function()
             if not panelVisible then frame.Visible = false end
@@ -2777,33 +2789,33 @@ local function closePanel()
     end
 end
 
-local function togglePanel()
-    if panelVisible then closePanel() else openPanel() end
+function H.togglePanel()
+    if panelVisible then H.closePanel() else H.openPanel() end
 end
 
 -- ---------- minimize / maximize (tween 0.25 dtk, Quad, Out) ----------
-local function applyMinimize()
+function H.applyMinimize()
     sidebar.Visible = not minimized
     for tabName, sc in pairs(contentFrames) do
         sc.Visible = (not minimized) and (tabName == currentTab)
     end
     if panelVisible then
-        tween(frame, ANIM.MINIMIZE, { Size = panelTargetSize() })
+        H.tween(frame, ANIM.MINIMIZE, { Size = H.panelTargetSize() })
     end
 end
 
 minBtn.MouseButton1Click:Connect(function()
     minimized = not minimized
-    applyMinimize()
+    H.applyMinimize()
 end)
 floatBtn.MouseButton1Click:Connect(function()
-    togglePanel()
+    H.togglePanel()
 end)
 
 if panicBtn then
     panicBtn.MouseButton1Click:Connect(function()
-        if panicMode then panicMode() end
-        closePanel()
+        if H.panicMode then H.panicMode() end
+        H.closePanel()
     end)
 end
 
@@ -2815,7 +2827,7 @@ local THEME_COLORS = {
     { gold = Color3.fromRGB(46, 125, 107), red = Color3.fromRGB(46, 125, 107), jade = Color3.fromRGB(120, 220, 190) },
     { gold = Color3.fromRGB(120, 180, 255), red = Color3.fromRGB(80, 140, 255), jade = Color3.fromRGB(160, 220, 255) },
 }
-applyTheme = function()
+H.applyTheme = function()
     local t = THEME_COLORS[S.themeColor] or THEME_COLORS[1]
     C.GOLD = t.gold
     C.GOLD2 = t.gold
@@ -2826,7 +2838,7 @@ applyTheme = function()
     pcall(function() floatBtn.BackgroundColor3 = t.red end)
     pcall(function() watermark.TextColor3 = t.gold end)
 end
-applyThemeMode = function()
+H.applyThemeMode = function()
     if S.themeMode == 2 then
         pcall(function()
             frame.BackgroundColor3 = Color3.fromRGB(235, 230, 220)
@@ -2846,13 +2858,13 @@ applyThemeMode = function()
             statusLabel.TextColor3 = C.MUTED
         end)
     end
-    pcall(applyTheme)
+    pcall(H.applyTheme)
     if S.themeMode == 2 then -- v1.4 (R2): judul emas tidak terbaca di latar terang
         pcall(function() title.TextColor3 = Color3.fromRGB(120, 20, 20) end)
     end
 end
 local origTextSizes = {} -- v1.4 (R3): ukuran asli dicatat sekali, supaya idempotent
-applyFontSize = function()
+H.applyFontSize = function()
     local sizes = { { 12, 11 }, { 14, 13 }, { 16, 15 } }
     local s = sizes[S.fontSize] or sizes[2]
     pcall(function()
@@ -2864,7 +2876,7 @@ applyFontSize = function()
         end
     end)
 end
-applyGraphics = function()
+H.applyGraphics = function()
     pcall(function()
         if S.graphicsPreset == 1 then
             settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
@@ -2877,14 +2889,14 @@ applyGraphics = function()
         end
     end)
 end
-applyVolume = function()
+H.applyVolume = function()
     pcall(function()
         local gs = UserSettings():GetService("UserGameSettings")
         gs.MasterVolume = S.volume / 100
     end)
 end
 local lowPolyDisabled = {}
-applyLowPoly = function(on)
+H.applyLowPoly = function(on)
     pcall(function()
         if on then
             lowPolyDisabled = {}
@@ -2904,36 +2916,36 @@ end
 -- v1.4 (M3): SATU fungsi reset untuk SEMUA kunci S (dari tabel DEFAULTS).
 -- Dipakai tombol "Reset Config (default)" dan "Reset Semua Setting".
 -- Lipatan grup (S.collapsed) sengaja dipertahankan.
-local function resetAllSettings()
-    pcall(panicMode) -- matikan semua cheat + kembalikan efek samping
+function H.resetAllSettings()
+    pcall(H.panicMode) -- matikan semua cheat + kembalikan efek samping
     for k, v in pairs(DEFAULTS) do S[k] = v end -- semua kunci, kecuali lipatan grup
-    pcall(applySpeedJump)
-    pcall(applyCamFOV)
-    pcall(applyTheme)
-    pcall(applyThemeMode)
-    pcall(applyFontSize)
-    pcall(applyGraphics)
-    pcall(applyVolume)
-    pcall(function() setRadarEnabled(false) end)
-    pcall(function() setCrosshairEnabled(false) end)
-    pcall(setItemESPEnabled)
-    if setBgAnimEnabled then pcall(function() setBgAnimEnabled(true) end) end
-    pcall(refreshAll)
-    if setStatus then setStatus("Semua setting DongHub direset ke default.") end
+    pcall(H.applySpeedJump)
+    pcall(H.applyCamFOV)
+    pcall(H.applyTheme)
+    pcall(H.applyThemeMode)
+    pcall(H.applyFontSize)
+    pcall(H.applyGraphics)
+    pcall(H.applyVolume)
+    pcall(function() H.setRadarEnabled(false) end)
+    pcall(function() H.setCrosshairEnabled(false) end)
+    pcall(H.setItemESPEnabled)
+    if H.setBgAnimEnabled then pcall(function() H.setBgAnimEnabled(true) end) end
+    pcall(H.refreshAll)
+    if H.setStatus then H.setStatus("Semua setting DongHub direset ke default.") end
 end
 
 local refreshList = {}
-local function registerRefresh(fn)
+function H.registerRefresh(fn)
     table.insert(refreshList, fn)
     return fn
 end
-refreshAll = function()
+H.refreshAll = function()
     for _, fn in ipairs(refreshList) do pcall(fn) end
     if watermark then watermark.Visible = S.watermark and not S.hideWatermark end
-    if fovCircle then updateFOVCircle() end
+    if fovCircle then H.updateFOVCircle() end
 end
 
-local function corner6(inst)
+function H.corner6(inst)
     local c = Instance.new("UICorner")
     c.CornerRadius = UDim.new(0, 6)
     c.Parent = inst
@@ -2941,16 +2953,16 @@ local function corner6(inst)
 end
 
 -- animasi tekan tombol: warna menggelap 0.15 dtk, lalu kembali 0.15 dtk
-local function addPress(btn, baseColor)
+function H.addPress(btn, baseColor)
     btn.MouseButton1Down:Connect(function()
-        tween(btn, ANIM.PRESS, { BackgroundColor3 = Color3.fromRGB(60, 18, 18) })
+        H.tween(btn, ANIM.PRESS, { BackgroundColor3 = Color3.fromRGB(60, 18, 18) })
     end)
     btn.MouseButton1Up:Connect(function()
-        tween(btn, ANIM.PRESS, { BackgroundColor3 = baseColor })
+        H.tween(btn, ANIM.PRESS, { BackgroundColor3 = baseColor })
     end)
 end
 
-local function addLabel(parent, text, color)
+function H.addLabel(parent, text, color)
     local l = Instance.new("TextLabel")
     l.Size = UDim2.new(1, -8, 0, 24)
     l.BackgroundTransparency = 1
@@ -2963,21 +2975,21 @@ local function addLabel(parent, text, color)
     return l
 end
 
-local function addToggle(parent, label, get, set, onChange, keywords)
+function H.addToggle(parent, label, get, set, onChange, keywords)
     local b = Instance.new("TextButton")
     b.Size = UDim2.new(1, -8, 0, 34)
     b.TextSize = 14
     b.Font = Enum.Font.SourceSansBold
     b.TextColor3 = Color3.new(1, 1, 1)
     b.Parent = parent
-    corner6(b)
+    H.corner6(b)
     local function refresh()
         local on = get()
         b.Text = (on and "[ON]  " or "[OFF] ") .. label
         -- warna toggle beranimasi 0.15 dtk (Quad, Out)
         local target = on and C.ON or C.OFF
         if b.BackgroundColor3 ~= target then
-            tween(b, ANIM.PRESS, { BackgroundColor3 = target })
+            H.tween(b, ANIM.PRESS, { BackgroundColor3 = target })
         else
             b.BackgroundColor3 = target
         end
@@ -2986,15 +2998,15 @@ local function addToggle(parent, label, get, set, onChange, keywords)
         set(not get())
         if onChange then pcall(onChange) end
         refresh()
-        maybeAutoSave()
+        H.maybeAutoSave()
     end)
     if REG_CTX then table.insert(FeatureRegistry, {tab = REG_CTX.tab, group = REG_CTX.group, label = label, keys = keywords or "", inst = b}) end
     refresh()
-    registerRefresh(refresh)
+    H.registerRefresh(refresh)
     return refresh
 end
 
-local function addButton(parent, label, fn, color, keywords)
+function H.addButton(parent, label, fn, color, keywords)
     local base = color or Color3.fromRGB(90, 30, 30)
     local b = Instance.new("TextButton")
     b.Size = UDim2.new(1, -8, 0, 34)
@@ -3004,21 +3016,21 @@ local function addButton(parent, label, fn, color, keywords)
     b.Text = label
     b.BackgroundColor3 = base
     b.Parent = parent
-    corner6(b)
-    addPress(b, base)
+    H.corner6(b)
+    H.addPress(b, base)
     b.MouseButton1Click:Connect(function() pcall(fn) end)
     if REG_CTX then table.insert(FeatureRegistry, {tab = REG_CTX.tab, group = REG_CTX.group, label = label, keys = keywords or "", inst = b}) end
     return b
 end
 
 -- slider mobile-friendly: tombol [-] nilai [+]
-local function addSlider(parent, label, min, max, step, get, set, fmt, keywords)
+function H.addSlider(parent, label, min, max, step, get, set, fmt, keywords)
     local row = Instance.new("Frame")
     row.Size = UDim2.new(1, -8, 0, 34)
     row.BackgroundColor3 = C.PANEL2
     row.BorderSizePixel = 0
     row.Parent = parent
-    corner6(row)
+    H.corner6(row)
     local minus = Instance.new("TextButton")
     minus.Size = UDim2.new(0, 34, 0, 34)
     minus.Position = UDim2.new(0, 0, 0, 0)
@@ -3028,7 +3040,7 @@ local function addSlider(parent, label, min, max, step, get, set, fmt, keywords)
     minus.TextSize = 18
     minus.Font = Enum.Font.SourceSansBold
     minus.Parent = row
-    corner6(minus)
+    H.corner6(minus)
     local plus = Instance.new("TextButton")
     plus.Size = UDim2.new(0, 34, 0, 34)
     plus.Position = UDim2.new(1, -34, 0, 0)
@@ -3038,9 +3050,9 @@ local function addSlider(parent, label, min, max, step, get, set, fmt, keywords)
     plus.TextSize = 18
     plus.Font = Enum.Font.SourceSansBold
     plus.Parent = row
-    corner6(plus)
-    addPress(minus, C.RED)
-    addPress(plus, C.RED)
+    H.corner6(plus)
+    H.addPress(minus, C.RED)
+    H.addPress(plus, C.RED)
     local lab = Instance.new("TextLabel")
     lab.Size = UDim2.new(1, -68, 0, 34)
     lab.Position = UDim2.new(0, 34, 0, 0)
@@ -3055,22 +3067,22 @@ local function addSlider(parent, label, min, max, step, get, set, fmt, keywords)
         else lab.Text = label .. ": " .. tostring(v) end
     end
     minus.MouseButton1Click:Connect(function()
-        set(clampNum(get() - step, min, max))
+        set(H.clampNum(get() - step, min, max))
         refresh()
-        maybeAutoSave()
+        H.maybeAutoSave()
     end)
     plus.MouseButton1Click:Connect(function()
-        set(clampNum(get() + step, min, max))
+        set(H.clampNum(get() + step, min, max))
         refresh()
-        maybeAutoSave()
+        H.maybeAutoSave()
     end)
     if REG_CTX then table.insert(FeatureRegistry, {tab = REG_CTX.tab, group = REG_CTX.group, label = label, keys = keywords or "", inst = row}) end
     refresh()
-    registerRefresh(refresh)
+    H.registerRefresh(refresh)
     return refresh
 end
 
-local function addCycle(parent, label, options, getIdx, setIdx, keywords)
+function H.addCycle(parent, label, options, getIdx, setIdx, keywords)
     local base = Color3.fromRGB(90, 30, 30)
     local b = Instance.new("TextButton")
     b.Size = UDim2.new(1, -8, 0, 34)
@@ -3079,8 +3091,8 @@ local function addCycle(parent, label, options, getIdx, setIdx, keywords)
     b.TextColor3 = Color3.new(1, 1, 1)
     b.BackgroundColor3 = base
     b.Parent = parent
-    corner6(b)
-    addPress(b, base)
+    H.corner6(b)
+    H.addPress(b, base)
     local function refresh()
         b.Text = label .. ": " .. options[getIdx()]
     end
@@ -3089,11 +3101,11 @@ local function addCycle(parent, label, options, getIdx, setIdx, keywords)
         if n > #options then n = 1 end
         setIdx(n)
         refresh()
-        maybeAutoSave()
+        H.maybeAutoSave()
     end)
     if REG_CTX then table.insert(FeatureRegistry, {tab = REG_CTX.tab, group = REG_CTX.group, label = label, keys = keywords or "", inst = b}) end
     refresh()
-    registerRefresh(refresh)
+    H.registerRefresh(refresh)
     return refresh
 end
 
@@ -3101,13 +3113,13 @@ end
 -- Matikan SEMUA cheat + kembalikan setting normal + hapus ESP.
 -- Panel disembunyikan oleh pemanggil (closePanel). Tombol DH tetap
 -- ada supaya panel bisa dibuka lagi.
-panicMode = function()
+H.panicMode = function()
     S.silentAim = false
     S.aimbot = false
     S.triggerbot = false
     S.killAura = false
     S.hitbox = false
-    pcall(restoreHitbox)
+    pcall(H.restoreHitbox)
     S.espBox = false
     S.espSkeleton = false
     S.espName = false
@@ -3116,9 +3128,9 @@ panicMode = function()
     S.espTracer = false
     S.espChams = false
     S.espArrow = false
-    pcall(espClearAll)
+    pcall(H.espClearAll)
     S.fly = false
-    pcall(function() setFly(false) end)
+    pcall(function() H.setFly(false) end)
     S.speedOn = false
     S.jumpOn = false
     S.infJump = false
@@ -3128,28 +3140,28 @@ panicMode = function()
     S.antiFall = false
     S.clickTP = false
     S.fullbright = false
-    pcall(function() setFullbright(false) end)
+    pcall(function() H.setFullbright(false) end)
     S.noFog = false
-    pcall(function() setNoFog(false) end)
+    pcall(function() H.setNoFog(false) end)
     S.fpsBoost = false
     S.autoRespawn = false
     S.spectate = false
-    pcall(spectateStop)
+    pcall(H.spectateStop)
     S.follow = false
     followTarget = nil
     S.radar = false
-    pcall(stopRadar)
+    pcall(H.stopRadar)
     S.espItem = false
     S.espChest = false
     S.espNPC = false
     S.espBoss = false
-    pcall(clearItemESP)
+    pcall(H.clearItemESP)
     S.crosshair = false
-    pcall(function() setCrosshairEnabled(false) end)
-    pcall(removeCrosshair)
-    pcall(removeAlertText)
+    pcall(function() H.setCrosshairEnabled(false) end)
+    pcall(H.removeCrosshair)
+    pcall(H.removeAlertText)
     S.autoClick = false
-    pcall(stopAutoClick)
+    pcall(H.stopAutoClick)
     S.bladeParry = false
     S.noRecoil = false
     S.rapidFire = false
@@ -3171,18 +3183,18 @@ panicMode = function()
     S.walkSpeed = 16
     S.jumpPower = 50
     S.camFOV = 70
-    pcall(applySpeedJump)
-    pcall(applyCamFOV)
+    pcall(H.applySpeedJump)
+    pcall(H.applyCamFOV)
     -- v1.4 (M1): JANGAN Remove() — sembunyikan saja, supaya FOV muncul lagi
     pcall(function() if fovCircle then fovCircle.Visible = false end end)
-    if setStatus then setStatus("PANIC: semua cheat MATI, setting normal. Buka lagi via tombol DH.") end
-    pcall(refreshAll)
+    if H.setStatus then H.setStatus("PANIC: semua cheat MATI, setting normal. Buka lagi via tombol DH.") end
+    pcall(H.refreshAll)
     if watermark then watermark.Visible = false end
 end
 
 -- ---------- v1.2: grup lipat + kotak pencarian fitur ----------
 local GroupWidgets = {} -- [groupName] = {container=, header=}
-local function addGroup(tabFrame, tabName, groupName)
+function H.addGroup(tabFrame, tabName, groupName)
     local headerBtn = Instance.new("TextButton")
     headerBtn.Size = UDim2.new(1, -8, 0, 30)
     headerBtn.BackgroundColor3 = Color3.fromRGB(45, 20, 20)
@@ -3191,7 +3203,7 @@ local function addGroup(tabFrame, tabName, groupName)
     headerBtn.TextSize = 14
     headerBtn.Font = Enum.Font.SourceSansBold
     headerBtn.Parent = tabFrame
-    corner6(headerBtn)
+    H.corner6(headerBtn)
     local container = Instance.new("Frame")
     container.Name = "Group_" .. groupName
     container.Size = UDim2.new(1, 0, 0, 0)
@@ -3210,7 +3222,7 @@ local function addGroup(tabFrame, tabName, groupName)
         S.collapsed[groupName] = now
         container.Visible = not now
         headerBtn.Text = "— " .. groupName .. " —   " .. (now and "▸" or "▾")
-        pcall(saveConfig)
+        pcall(H.saveConfig)
     end)
     REG_CTX = { tab = tabName, group = groupName }
     GroupWidgets[groupName] = { container = container, header = headerBtn }
@@ -3219,7 +3231,7 @@ end
 
 -- Terapkan status lipat dari config (dipanggil init setelah loadConfig,
 -- karena grup dibangun sebelum config dimuat)
-local function applyCollapsedStates()
+function H.applyCollapsedStates()
     for name, w in pairs(GroupWidgets) do
         local collapsed = S.collapsed and S.collapsed[name] or false
         pcall(function()
@@ -3266,7 +3278,7 @@ do
     pad.PaddingBottom = UDim.new(0, 8)
     pad.Parent = searchResults
 end
-local function runSearch(q)
+function H.runSearch(q)
     q = string.lower(q or "")
     q = q:gsub("^%s+", ""):gsub("%s+$", "")
     for _, child in ipairs(searchResults:GetChildren()) do
@@ -3275,7 +3287,7 @@ local function runSearch(q)
     if q == "" then
         searchResults.Visible = false
         sidebar.Visible = not minimized
-        showTab(currentTab)
+        H.showTab(currentTab)
         return
     end
     sidebar.Visible = false
@@ -3295,19 +3307,19 @@ local function runSearch(q)
             b.TextSize = 13
             b.Font = Enum.Font.SourceSansBold
             b.Parent = searchResults
-            corner6(b)
+            H.corner6(b)
             local itab, inst = item.tab, item.inst
             b.MouseButton1Click:Connect(function()
                 searchBox.Text = ""
-                runSearch("")
-                showTab(itab)
+                H.runSearch("")
+                H.showTab(itab)
                 if inst then
                     pcall(function()
                         local orig = inst.BackgroundColor3
                         inst.BackgroundColor3 = C.GOLD
                         task.delay(0.8, function()
                             pcall(function() inst.BackgroundColor3 = orig end)
-                            pcall(refreshAll)
+                            pcall(H.refreshAll)
                         end)
                     end)
                 end
@@ -3325,34 +3337,34 @@ local function runSearch(q)
         l.Parent = searchResults
     end
 end
-track(searchBox:GetPropertyChangedSignal("Text"):Connect(function()
-    runSearch(searchBox.Text or "")
+H.track(searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+    H.runSearch(searchBox.Text or "")
 end))
 
 -- ---------- cleanup total (tombol X) ----------
-cleanupAll = function()
+H.cleanupAll = function()
     scriptAlive = false -- v1.4 (M2): hentikan 6 loop (Kill Aura, Parry, Auto Clicker, Rapid Fire, Auto Reload, Auto Farm)
-    pcall(function() if stopBgAnim then stopBgAnim() end end)
+    pcall(function() if H.stopBgAnim then H.stopBgAnim() end end)
     pcall(function()
         S.fly = false
-        setFly(false)
+        H.setFly(false)
     end)
     pcall(function()
         S.freeCam = false
-        setFreeCam(false)
+        H.setFreeCam(false)
     end)
-    pcall(function() spectateStop() end)
-    pcall(restoreHitbox)
-    pcall(espClearAll)
+    pcall(function() H.spectateStop() end)
+    pcall(H.restoreHitbox)
+    pcall(H.espClearAll)
     if fovCircle then
         pcall(function() fovCircle:Remove() end)
         fovCircle = nil
     end
-    pcall(function() setFullbright(false) end)
-    pcall(function() setNoFog(false) end)
+    pcall(function() H.setFullbright(false) end)
+    pcall(function() H.setNoFog(false) end)
     pcall(function()
         Camera.FieldOfView = origFOV
-        local hum = getHumanoid()
+        local hum = H.getHumanoid()
         if hum then
             hum.WalkSpeed = 16
             hum.JumpPower = 50
@@ -3361,22 +3373,23 @@ cleanupAll = function()
     pcall(function()
         if origQuality then settings().Rendering.QualityLevel = origQuality end
     end)
-    pcall(function() if stopRadar then stopRadar() end end)
-    pcall(function() if clearItemESP then clearItemESP() end end)
-    pcall(function() if setCrosshairEnabled then setCrosshairEnabled(false) end end)
-    pcall(function() if removeCrosshair then removeCrosshair() end end)
-    pcall(function() if removeAlertText then removeAlertText() end end)
-    pcall(function() if stopAutoClick then stopAutoClick() end end)
+    pcall(function() if H.stopRadar then H.stopRadar() end end)
+    pcall(function() if H.clearItemESP then H.clearItemESP() end end)
+    pcall(function() if H.setCrosshairEnabled then H.setCrosshairEnabled(false) end end)
+    pcall(function() if H.removeCrosshair then H.removeCrosshair() end end)
+    pcall(function() if H.removeAlertText then H.removeAlertText() end end)
+    pcall(function() if H.stopAutoClick then H.stopAutoClick() end end)
     pcall(function() S.stealth = false S.humanMove = false end)
-    disconnectAll()
+    H.disconnectAll()
 end
 
 closeBtn.MouseButton1Click:Connect(function()
-    cleanupAll()
+    H.cleanupAll()
     pcall(function() gui:Destroy() end)
 end)
 
 -- ---------- loading screen (splash DongHub, total intro 1.5 dtk) ----------
+do -- v1.5.3: local temporer blok ini bebas setelah selesai (batas 200 register Luau)
 local splash = Instance.new("Frame")
 splash.Name = "DongHubSplash"
 splash.Size = UDim2.new(0, PANEL_W, 0, PANEL_H)
@@ -3397,7 +3410,7 @@ end
 -- background splash v1.1 (Video 2, opsional) + glow api/es
 local splashBg = nil
 pcall(function()
-    if hasBg(BG_SPLASH_ID) then
+    if H.hasBg(BG_SPLASH_ID) then
         local img = Instance.new("ImageLabel")
         img.Name = "DongHubSplashBg"
         img.Size = UDim2.new(1, 0, 1, 0)
@@ -3446,7 +3459,7 @@ local subLabel = Instance.new("TextLabel")
 subLabel.Size = UDim2.new(1, 0, 0, 28)
 subLabel.Position = UDim2.new(0, 0, 0, 182)
 subLabel.BackgroundTransparency = 1
-subLabel.Text = "v1.5.2 Private -- by Tiiezhu"
+subLabel.Text = "v1.5.3 Private -- by Tiiezhu"
 subLabel.TextColor3 = C.RED2
 subLabel.TextSize = 16
 subLabel.Font = Enum.Font.SourceSansBold
@@ -3480,36 +3493,37 @@ loadLabel.Parent = splash
 -- mode cepat (toggle Settings OFF): bar 1.0 dtk (total 1.5 dtk)
 -- -> panel utama muncul dengan tween 0.35 dtk
 task.spawn(function()
-    tween(logoLabel, ANIM.INTRO_FADE, { TextTransparency = 0 })
-    tween(subLabel, ANIM.INTRO_FADE, { TextTransparency = 0 })
+    H.tween(logoLabel, ANIM.INTRO_FADE, { TextTransparency = 0 })
+    H.tween(subLabel, ANIM.INTRO_FADE, { TextTransparency = 0 })
     task.wait(ANIM.INTRO_FADE)
     local barDur = S.splashLong and ANIM.INTRO_BAR or ANIM.QUICK_BAR
-    tween(progressBar, barDur, { Size = UDim2.new(0, 360, 0, 8) })
+    H.tween(progressBar, barDur, { Size = UDim2.new(0, 360, 0, 8) })
     task.wait(barDur)
     pcall(function() splash:Destroy() end)
-    openPanel()
+    H.openPanel()
 end)
 
 -- glow api/es bergantian selama splash masih ada (murah: 2 tween)
 task.spawn(function()
     while splash.Parent do
-        local a = tween(glowL, 1, { BackgroundTransparency = 0.45 })
-        tween(glowR, 1, { BackgroundTransparency = 0.8 })
+        local a = H.tween(glowL, 1, { BackgroundTransparency = 0.45 })
+        H.tween(glowR, 1, { BackgroundTransparency = 0.8 })
         if a then pcall(function() a.Completed:Wait() end) else task.wait(1) end
         if not splash.Parent then break end
-        local b = tween(glowR, 1, { BackgroundTransparency = 0.45 })
-        tween(glowL, 1, { BackgroundTransparency = 0.8 })
+        local b = H.tween(glowR, 1, { BackgroundTransparency = 0.45 })
+        H.tween(glowL, 1, { BackgroundTransparency = 0.8 })
         if b then pcall(function() b.Completed:Wait() end) else task.wait(1) end
     end
 end)
 
+end -- splash
 -- denyut emas header: loop 2.0 dtk per siklus (1.0 redup + 1.0 terang)
 task.spawn(function()
     while gui.Parent do
-        local t1 = tween(goldLine, ANIM.GOLD_PULSE / 2, { BackgroundTransparency = 0.55 })
+        local t1 = H.tween(goldLine, ANIM.GOLD_PULSE / 2, { BackgroundTransparency = 0.55 })
         if t1 then pcall(function() t1.Completed:Wait() end) else task.wait(1) end
         if not gui.Parent then break end
-        local t2 = tween(goldLine, ANIM.GOLD_PULSE / 2, { BackgroundTransparency = 0 })
+        local t2 = H.tween(goldLine, ANIM.GOLD_PULSE / 2, { BackgroundTransparency = 0 })
         if t2 then pcall(function() t2.Completed:Wait() end) else task.wait(1) end
     end
 end)
@@ -3527,210 +3541,219 @@ local SETTING = contentFrames["Settings"]
 local AUDIT = contentFrames["Audit"]
 
 -- ---------- Combat ----------
-local g1 = addGroup(COMBAT, "Combat", "Aimbot")
-addToggle(g1, "Aimbot (kunci target)", function() return S.aimbot end, function(v) S.aimbot = v end, nil, "aimbot aim kunci target lock")
-addSlider(g1, "Aim Smoothing", 0.05, 1, 0.05,
+do -- v1.5.3: local temporer blok ini bebas setelah selesai (batas 200 register Luau)
+local g1 = H.addGroup(COMBAT, "Combat", "Aimbot")
+H.addToggle(g1, "Aimbot (kunci target)", function() return S.aimbot end, function(v) S.aimbot = v end, nil, "aimbot aim kunci target lock")
+H.addSlider(g1, "Aim Smoothing", 0.05, 1, 0.05,
     function() return S.aimSmooth end,
     function(v) S.aimSmooth = v end,
     function(v) return string.format("%.2f", v) end, "aim smoothing halus manusiawi")
-addSlider(g1, "FOV Aim", 40, 400, 20,
+H.addSlider(g1, "FOV Aim", 40, 400, 20,
     function() return S.fovSize end, function(v) S.fovSize = v end, nil, "fov aim lingkaran")
-addToggle(g1, "Tampilkan Lingkaran FOV", function() return S.fovVisible end, function(v) S.fovVisible = v end, nil, "fov lingkaran tampil")
-addCycle(g1, "Bentuk FOV Aimbot", FOV_SHAPES,
+H.addToggle(g1, "Tampilkan Lingkaran FOV", function() return S.fovVisible end, function(v) S.fovVisible = v end, nil, "fov lingkaran tampil")
+H.addCycle(g1, "Bentuk FOV Aimbot", FOV_SHAPES,
     function() return S.fovShape end, function(v) S.fovShape = v end, "fov bentuk lingkaran kotak shape aim")
-addToggle(g1, "No Recoil / No Spread", function() return S.noRecoil end, function(v) S.noRecoil = v end, nil, "no recoil spread tembakan lurus recoil")
-addCycle(g1, "Prioritas Target", PRIORITIES,
+H.addToggle(g1, "No Recoil / No Spread", function() return S.noRecoil end, function(v) S.noRecoil = v end, nil, "no recoil spread tembakan lurus recoil")
+H.addCycle(g1, "Prioritas Target", PRIORITIES,
     function() return S.aimPriority end, function(v) S.aimPriority = v end, "prioritas target crosshair hp jarak")
-addCycle(g1, "Bagian Target Aimbot", AIM_PARTS,
+H.addCycle(g1, "Bagian Target Aimbot", AIM_PARTS,
     function() return S.aimPart end, function(v) S.aimPart = v end, "aim part kepala dada badan head torso random acak")
-addSlider(g1, "Max Jarak Aim", 50, 1000, 50,
+H.addSlider(g1, "Max Jarak Aim", 50, 1000, 50,
     function() return S.aimMaxDist end, function(v) S.aimMaxDist = v end, nil, "aim jarak maksimal max distance")
 
-local g2 = addGroup(COMBAT, "Combat", "Silent Aim")
-addToggle(g2, "Silent Aim (prediksi gerakan)", function() return S.silentAim end, function(v) S.silentAim = v end, nil, "silent aim prediksi tembak diam")
-addLabel(g2, "Silent Aim mengarahkan tembakan", C.MUTED)
-addLabel(g2, "game yang memakai mouse-ray.", C.MUTED)
+local g2 = H.addGroup(COMBAT, "Combat", "Silent Aim")
+H.addToggle(g2, "Silent Aim (prediksi gerakan)", function() return S.silentAim end, function(v) S.silentAim = v end, nil, "silent aim prediksi tembak diam")
+H.addLabel(g2, "Silent Aim mengarahkan tembakan", C.MUTED)
+H.addLabel(g2, "game yang memakai mouse-ray.", C.MUTED)
 
-local g3 = addGroup(COMBAT, "Combat", "Kill Aura & Auto")
-addToggle(g3, "Hitbox Expander", function() return S.hitbox end, function(v) S.hitbox = v end,
-    function() applyHitbox(S.hitbox) end, "hitbox expander besar kepala")
-addSlider(g3, "Ukuran Hitbox", 2, 10, 1,
+local g3 = H.addGroup(COMBAT, "Combat", "Kill Aura & Auto")
+H.addToggle(g3, "Hitbox Expander", function() return S.hitbox end, function(v) S.hitbox = v end,
+    function() H.applyHitbox(S.hitbox) end, "hitbox expander besar kepala")
+H.addSlider(g3, "Ukuran Hitbox", 2, 10, 1,
     function() return S.hitboxSize end,
     function(v)
         S.hitboxSize = v
-        if S.hitbox then applyHitbox(true) end
+        if S.hitbox then H.applyHitbox(true) end
     end, nil, "hitbox ukuran size")
-addToggle(g3, "Triggerbot (klik otomatis)", function() return S.triggerbot end, function(v) S.triggerbot = v end, nil, "triggerbot klik otomatis auto fire")
-addToggle(g3, "Kill Aura (sentuhan, game tertentu)", function() return S.killAura end, function(v) S.killAura = v end, nil, "kill aura sentuhan dekat")
-addSlider(g3, "Jarak Kill Aura", 5, 30, 1,
+H.addToggle(g3, "Triggerbot (klik otomatis)", function() return S.triggerbot end, function(v) S.triggerbot = v end, nil, "triggerbot klik otomatis auto fire")
+H.addToggle(g3, "Kill Aura (sentuhan, game tertentu)", function() return S.killAura end, function(v) S.killAura = v end, nil, "kill aura sentuhan dekat")
+H.addSlider(g3, "Jarak Kill Aura", 5, 30, 1,
     function() return S.auraRange end, function(v) S.auraRange = v end, nil, "kill aura jarak range")
-addToggle(g3, "Auto Clicker / Auto Fire", function() return S.autoClick end, function(v) S.autoClick = v end, nil, "auto clicker click otomatis cps fire")
-addSlider(g3, "Kecepatan Klik (CPS)", 1, 20, 1,
+H.addToggle(g3, "Auto Clicker / Auto Fire", function() return S.autoClick end, function(v) S.autoClick = v end, nil, "auto clicker click otomatis cps fire")
+H.addSlider(g3, "Kecepatan Klik (CPS)", 1, 20, 1,
     function() return S.autoCPS end, function(v) S.autoCPS = v end, nil, "cps klik per detik click speed")
-addToggle(g3, "Auto Parry (Blade Ball)", function() return S.bladeParry end, function(v) S.bladeParry = v end, nil, "auto parry blade ball bola")
-addCycle(g3, "Filter Kill Aura", AURA_FILTERS,
+H.addToggle(g3, "Auto Parry (Blade Ball)", function() return S.bladeParry end, function(v) S.bladeParry = v end, nil, "auto parry blade ball bola")
+H.addCycle(g3, "Filter Kill Aura", AURA_FILTERS,
     function() return S.auraFilter end, function(v) S.auraFilter = v end, "kill aura filter musuh npc semua")
-addToggle(g3, "Lingkaran Kill Aura Terlihat", function() return S.auraCircle end, function(v) S.auraCircle = v end, nil, "kill aura lingkaran terlihat range")
-addToggle(g3, "Hitbox Visualizer", function() return S.hitboxViz end, function(v) S.hitboxViz = v end, nil, "hitbox visualizer kotak target aimbot")
-addToggle(g3, "Rapid Fire", function() return S.rapidFire end, function(v) S.rapidFire = v end, nil, "rapid fire tembak cepat fire rate")
-addToggle(g3, "Auto Reload", function() return S.autoReload end, function(v) S.autoReload = v end, nil, "auto reload isi ulang peluru ammo otomatis")
-addLabel(g3, "Catatan: Kill Aura hanya di game", C.MUTED)
-addLabel(g3, "yang damage-nya dari sentuhan.", C.MUTED)
-addLabel(g3, "Auto Parry hanya di Blade Ball;", C.MUTED)
-addLabel(g3, "kalau tidak jalan, nama bola", C.MUTED)
-addLabel(g3, "di game itu beda (best-effort).", C.MUTED)
+H.addToggle(g3, "Lingkaran Kill Aura Terlihat", function() return S.auraCircle end, function(v) S.auraCircle = v end, nil, "kill aura lingkaran terlihat range")
+H.addToggle(g3, "Hitbox Visualizer", function() return S.hitboxViz end, function(v) S.hitboxViz = v end, nil, "hitbox visualizer kotak target aimbot")
+H.addToggle(g3, "Rapid Fire", function() return S.rapidFire end, function(v) S.rapidFire = v end, nil, "rapid fire tembak cepat fire rate")
+H.addToggle(g3, "Auto Reload", function() return S.autoReload end, function(v) S.autoReload = v end, nil, "auto reload isi ulang peluru ammo otomatis")
+H.addLabel(g3, "Catatan: Kill Aura hanya di game", C.MUTED)
+H.addLabel(g3, "yang damage-nya dari sentuhan.", C.MUTED)
+H.addLabel(g3, "Auto Parry hanya di Blade Ball;", C.MUTED)
+H.addLabel(g3, "kalau tidak jalan, nama bola", C.MUTED)
+H.addLabel(g3, "di game itu beda (best-effort).", C.MUTED)
 
-local g4 = addGroup(COMBAT, "Combat", "Crosshair")
-addToggle(g4, "Crosshair Custom (tengah layar)", function() return S.crosshair end, function(v) S.crosshair = v end,
-    function() setCrosshairEnabled(S.crosshair) end, "crosshair bidikan tengah layar custom")
-addCycle(g4, "Warna Crosshair", CROSSHAIR_COLORS,
+local g4 = H.addGroup(COMBAT, "Combat", "Crosshair")
+H.addToggle(g4, "Crosshair Custom (tengah layar)", function() return S.crosshair end, function(v) S.crosshair = v end,
+    function() H.setCrosshairEnabled(S.crosshair) end, "crosshair bidikan tengah layar custom")
+H.addCycle(g4, "Warna Crosshair", CROSSHAIR_COLORS,
     function() return S.crosshairColor end, function(v) S.crosshairColor = v end, "crosshair warna color emas merah giok")
-addToggle(g4, "Hitmarker (tanda X saat kena)", function() return S.hitmarker end, function(v) S.hitmarker = v end, nil, "hitmarker tanda kena hit x")
+H.addToggle(g4, "Hitmarker (tanda X saat kena)", function() return S.hitmarker end, function(v) S.hitmarker = v end, nil, "hitmarker tanda kena hit x")
 
+end -- Combat
 -- ---------- ESP ----------
-local g5 = addGroup(ESP, "ESP", "ESP Pemain")
-addToggle(g5, "Box ESP", function() return S.espBox end, function(v) S.espBox = v end, nil, "esp box kotak pemain")
-addToggle(g5, "Skeleton ESP (emas)", function() return S.espSkeleton end, function(v) S.espSkeleton = v end, nil, "esp skeleton tulang emas")
-addToggle(g5, "Nama Pemain", function() return S.espName end, function(v) S.espName = v end, nil, "esp nama name pemain")
-addToggle(g5, "Health Bar", function() return S.espHealth end, function(v) S.espHealth = v end, nil, "esp health bar darah hp")
-addToggle(g5, "Jarak (meter)", function() return S.espDistance end, function(v) S.espDistance = v end, nil, "esp jarak distance meter")
-addToggle(g5, "Tracer (garis dari bawah)", function() return S.espTracer end, function(v) S.espTracer = v end, nil, "esp tracer garis line")
-addToggle(g5, "Chams / Highlight", function() return S.espChams end, function(v) S.espChams = v end, nil, "esp chams highlight glow")
-addToggle(g5, "Panah Off-Screen", function() return S.espArrow end, function(v) S.espArrow = v end, nil, "esp panah offscreen arrow luar layar")
-addToggle(g5, "Team Check (abaikan teman)", function() return S.espTeamCheck end, function(v) S.espTeamCheck = v end, nil, "esp team check teman tim")
-addLabel(g5, "Warna: musuh merah, teman giok,", C.MUTED)
-addLabel(g5, "skeleton & FOV emas DongHub.", C.MUTED)
+do -- v1.5.3: local temporer blok ini bebas setelah selesai (batas 200 register Luau)
+local g5 = H.addGroup(ESP, "ESP", "ESP Pemain")
+H.addToggle(g5, "Box ESP", function() return S.espBox end, function(v) S.espBox = v end, nil, "esp box kotak pemain")
+H.addToggle(g5, "Skeleton ESP (emas)", function() return S.espSkeleton end, function(v) S.espSkeleton = v end, nil, "esp skeleton tulang emas")
+H.addToggle(g5, "Nama Pemain", function() return S.espName end, function(v) S.espName = v end, nil, "esp nama name pemain")
+H.addToggle(g5, "Health Bar", function() return S.espHealth end, function(v) S.espHealth = v end, nil, "esp health bar darah hp")
+H.addToggle(g5, "Jarak (meter)", function() return S.espDistance end, function(v) S.espDistance = v end, nil, "esp jarak distance meter")
+H.addToggle(g5, "Tracer (garis dari bawah)", function() return S.espTracer end, function(v) S.espTracer = v end, nil, "esp tracer garis line")
+H.addToggle(g5, "Chams / Highlight", function() return S.espChams end, function(v) S.espChams = v end, nil, "esp chams highlight glow")
+H.addToggle(g5, "Panah Off-Screen", function() return S.espArrow end, function(v) S.espArrow = v end, nil, "esp panah offscreen arrow luar layar")
+H.addToggle(g5, "Team Check (abaikan teman)", function() return S.espTeamCheck end, function(v) S.espTeamCheck = v end, nil, "esp team check teman tim")
+H.addLabel(g5, "Warna: musuh merah, teman giok,", C.MUTED)
+H.addLabel(g5, "skeleton & FOV emas DongHub.", C.MUTED)
 
-local g6 = addGroup(ESP, "ESP", "ESP Item & Dunia")
-addToggle(g6, "ESP Item (buah / koin / gem)", function() return S.espItem end, function(v) S.espItem = v end,
-    function() setItemESPEnabled() end, "esp item buah fruit koin coin gem")
-addToggle(g6, "ESP Peti (chest / crate)", function() return S.espChest end, function(v) S.espChest = v end,
-    function() setItemESPEnabled() end, "esp peti chest crate kotak harta")
-addToggle(g6, "ESP NPC", function() return S.espNPC end, function(v) S.espNPC = v end,
-    function() setItemESPEnabled() end, "esp npc karakter non pemain")
-addToggle(g6, "ESP Boss", function() return S.espBoss end, function(v) S.espBoss = v end,
-    function() setItemESPEnabled() end, "esp boss bos besar")
-addLabel(g6, "Scan nama objek di dunia (maks 50).", C.MUTED)
-addLabel(g6, "Kalau game tidak punya objeknya,", C.MUTED)
-addLabel(g6, "tidak ada yang muncul — normal.", C.MUTED)
+local g6 = H.addGroup(ESP, "ESP", "ESP Item & Dunia")
+H.addToggle(g6, "ESP Item (buah / koin / gem)", function() return S.espItem end, function(v) S.espItem = v end,
+    function() H.setItemESPEnabled() end, "esp item buah fruit koin coin gem")
+H.addToggle(g6, "ESP Peti (chest / crate)", function() return S.espChest end, function(v) S.espChest = v end,
+    function() H.setItemESPEnabled() end, "esp peti chest crate kotak harta")
+H.addToggle(g6, "ESP NPC", function() return S.espNPC end, function(v) S.espNPC = v end,
+    function() H.setItemESPEnabled() end, "esp npc karakter non pemain")
+H.addToggle(g6, "ESP Boss", function() return S.espBoss end, function(v) S.espBoss = v end,
+    function() H.setItemESPEnabled() end, "esp boss bos besar")
+H.addLabel(g6, "Scan nama objek di dunia (maks 50).", C.MUTED)
+H.addLabel(g6, "Kalau game tidak punya objeknya,", C.MUTED)
+H.addLabel(g6, "tidak ada yang muncul — normal.", C.MUTED)
 
-local g7 = addGroup(ESP, "ESP", "Peringatan")
-addToggle(g7, "Notifikasi Musuh Dekat", function() return S.enemyAlert end, function(v) S.enemyAlert = v end, nil, "peringatan musuh dekat alert enemy near notifikasi")
-addSlider(g7, "Jarak Peringatan", 10, 200, 10,
+local g7 = H.addGroup(ESP, "ESP", "Peringatan")
+H.addToggle(g7, "Notifikasi Musuh Dekat", function() return S.enemyAlert end, function(v) S.enemyAlert = v end, nil, "peringatan musuh dekat alert enemy near notifikasi")
+H.addSlider(g7, "Jarak Peringatan", 10, 200, 10,
     function() return S.alertDist end, function(v) S.alertDist = v end, nil, "peringatan jarak alert distance")
-addLabel(g7, "Beri tahu saat musuh masuk jarak", C.MUTED)
-addLabel(g7, "yang dipilih (maks 1x per 5 detik).", C.MUTED)
+H.addLabel(g7, "Beri tahu saat musuh masuk jarak", C.MUTED)
+H.addLabel(g7, "yang dipilih (maks 1x per 5 detik).", C.MUTED)
 
+end -- ESP
 -- ---------- Movement ----------
-local g8 = addGroup(MOVE, "Movement", "Terbang & Gerak")
-addToggle(g8, "Fly (CFrame halus)", function() return S.fly end, function(v) S.fly = v end,
-    function() setFly(S.fly) end, "fly terbang cframe")
-addSlider(g8, "Kecepatan Fly", 10, 150, 10,
+do -- v1.5.3: local temporer blok ini bebas setelah selesai (batas 200 register Luau)
+local g8 = H.addGroup(MOVE, "Movement", "Terbang & Gerak")
+H.addToggle(g8, "Fly (CFrame halus)", function() return S.fly end, function(v) S.fly = v end,
+    function() H.setFly(S.fly) end, "fly terbang cframe")
+H.addSlider(g8, "Kecepatan Fly", 10, 150, 10,
     function() return S.flySpeed end, function(v) S.flySpeed = v end, nil, "fly kecepatan speed terbang")
-addCycle(g8, "Mode Fly", FLY_MODES,
+H.addCycle(g8, "Mode Fly", FLY_MODES,
     function() return S.flyMode end, function(v) S.flyMode = v end, "fly mode cframe velocity terbang")
-addToggle(g8, "Walk on Water + Swim Speed", function() return S.walkWater end, function(v) S.walkWater = v end, nil, "walk on water jalan air berenang swim")
-addSlider(g8, "Swim Speed", 16, 100, 4,
+H.addToggle(g8, "Walk on Water + Swim Speed", function() return S.walkWater end, function(v) S.walkWater = v end, nil, "walk on water jalan air berenang swim")
+H.addSlider(g8, "Swim Speed", 16, 100, 4,
     function() return S.swimSpeed end, function(v) S.swimSpeed = v end, nil, "swim speed berenang cepat air")
 
-local g9 = addGroup(MOVE, "Movement", "Kecepatan")
-addToggle(g9, "Speed Hack", function() return S.speedOn end, function(v) S.speedOn = v end,
-    function() applySpeedJump() end, "speed hack cepat lari walkspeed")
-addSlider(g9, "WalkSpeed", 16, 200, 4,
+local g9 = H.addGroup(MOVE, "Movement", "Kecepatan")
+H.addToggle(g9, "Speed Hack", function() return S.speedOn end, function(v) S.speedOn = v end,
+    function() H.applySpeedJump() end, "speed hack cepat lari walkspeed")
+H.addSlider(g9, "WalkSpeed", 16, 200, 4,
     function() return S.walkSpeed end,
     function(v)
         S.walkSpeed = v
-        applySpeedJump()
+        H.applySpeedJump()
     end, nil, "walkspeed lari cepat speed")
-addToggle(g9, "Jump Power", function() return S.jumpOn end, function(v) S.jumpOn = v end,
-    function() applySpeedJump() end, "jump power lompat tinggi")
-addSlider(g9, "JumpPower", 50, 300, 10,
+H.addToggle(g9, "Jump Power", function() return S.jumpOn end, function(v) S.jumpOn = v end,
+    function() H.applySpeedJump() end, "jump power lompat tinggi")
+H.addSlider(g9, "JumpPower", 50, 300, 10,
     function() return S.jumpPower end,
     function(v)
         S.jumpPower = v
-        applySpeedJump()
+        H.applySpeedJump()
     end, nil, "jumppower lompat jump")
-addToggle(g9, "Infinite Jump", function() return S.infJump end, function(v) S.infJump = v end, nil, "infinite jump lompat terus")
-addToggle(g9, "Bhop (lompat otomatis)", function() return S.bhop end, function(v) S.bhop = v end, nil, "bhop bunny hop lompat otomatis")
-addCycle(g9, "Speed Preset", SPEED_PRESETS,
+H.addToggle(g9, "Infinite Jump", function() return S.infJump end, function(v) S.infJump = v end, nil, "infinite jump lompat terus")
+H.addToggle(g9, "Bhop (lompat otomatis)", function() return S.bhop end, function(v) S.bhop = v end, nil, "bhop bunny hop lompat otomatis")
+H.addCycle(g9, "Speed Preset", SPEED_PRESETS,
     function() return S.speedPreset end,
-    function(v) S.speedPreset = v S.walkSpeed = SPEED_VALUES[v] S.speedOn = true applySpeedJump() pcall(refreshAll) end, "speed preset jalan lari super cepat")
-addCycle(g9, "Jump Preset", JUMP_PRESETS,
+    function(v) S.speedPreset = v S.walkSpeed = SPEED_VALUES[v] S.speedOn = true H.applySpeedJump() pcall(H.refreshAll) end, "speed preset jalan lari super cepat")
+H.addCycle(g9, "Jump Preset", JUMP_PRESETS,
     function() return S.jumpPreset end,
-    function(v) S.jumpPreset = v S.jumpPower = JUMP_VALUES[v] S.jumpOn = true applySpeedJump() pcall(refreshAll) end, "jump preset normal tinggi super lompat")
-addButton(g9, "Reset WalkSpeed / JumpPower", function()
+    function(v) S.jumpPreset = v S.jumpPower = JUMP_VALUES[v] S.jumpOn = true H.applySpeedJump() pcall(H.refreshAll) end, "jump preset normal tinggi super lompat")
+H.addButton(g9, "Reset WalkSpeed / JumpPower", function()
     S.walkSpeed = 16
     S.jumpPower = 50
     S.speedOn = false
     S.jumpOn = false
-    applySpeedJump()
-    refreshAll()
-    setStatus("WalkSpeed & JumpPower direset ke normal.")
+    H.applySpeedJump()
+    H.refreshAll()
+    H.setStatus("WalkSpeed & JumpPower direset ke normal.")
 end, nil, "reset walkspeed jumppower normal")
-addToggle(g9, "Auto Sprint", function() return S.autoSprint end, function(v) S.autoSprint = v end, nil, "auto sprint lari otomatis")
-addToggle(g9, "Auto Jump", function() return S.autoJump end, function(v) S.autoJump = v end, nil, "auto jump lompat otomatis")
-addButton(g9, "Dash / Blink (cooldown 2 dtk)", function() doDash() end, nil, "dash blink lompat cepat depan")
-addToggle(g9, "Stamina Mode", function() return S.staminaMode end, function(v) S.staminaMode = v end, nil, "stamina mode lari terus capek energy")
-addToggle(g9, "Anti Ragdoll", function() return S.antiRagdoll end, function(v) S.antiRagdoll = v end, nil, "anti ragdoll jatuh tergeletak ledakan")
+H.addToggle(g9, "Auto Sprint", function() return S.autoSprint end, function(v) S.autoSprint = v end, nil, "auto sprint lari otomatis")
+H.addToggle(g9, "Auto Jump", function() return S.autoJump end, function(v) S.autoJump = v end, nil, "auto jump lompat otomatis")
+H.addButton(g9, "Dash / Blink (cooldown 2 dtk)", function() H.doDash() end, nil, "dash blink lompat cepat depan")
+H.addToggle(g9, "Stamina Mode", function() return S.staminaMode end, function(v) S.staminaMode = v end, nil, "stamina mode lari terus capek energy")
+H.addToggle(g9, "Anti Ragdoll", function() return S.antiRagdoll end, function(v) S.antiRagdoll = v end, nil, "anti ragdoll jatuh tergeletak ledakan")
 
-local g10 = addGroup(MOVE, "Movement", "Anti-Jatuh")
-addToggle(g10, "NoClip (tembus dinding)", function() return S.noclip end, function(v) S.noclip = v end, nil, "noclip tembus dinding wall")
-addToggle(g10, "Anti-Void (Y < -50 kembali)", function() return S.antiVoid end, function(v) S.antiVoid = v end, nil, "anti void jatuh bawah")
-addToggle(g10, "Anti-Fall Damage", function() return S.antiFall end, function(v) S.antiFall = v end, nil, "anti fall damage jatuh")
+local g10 = H.addGroup(MOVE, "Movement", "Anti-Jatuh")
+H.addToggle(g10, "NoClip (tembus dinding)", function() return S.noclip end, function(v) S.noclip = v end, nil, "noclip tembus dinding wall")
+H.addToggle(g10, "Anti-Void (Y < -50 kembali)", function() return S.antiVoid end, function(v) S.antiVoid = v end, nil, "anti void jatuh bawah")
+H.addToggle(g10, "Anti-Fall Damage", function() return S.antiFall end, function(v) S.antiFall = v end, nil, "anti fall damage jatuh")
 
+end -- Movement
 -- ---------- Player ----------
-local g11 = addGroup(PLAYER, "Player", "Visual")
-addToggle(g11, "Fullbright (terang)", function() return S.fullbright end, function(v) S.fullbright = v end,
-    function() setFullbright(S.fullbright) end, "fullbright terang gelap visual")
-addToggle(g11, "No Fog (hilangkan kabut)", function() return S.noFog end, function(v) S.noFog = v end,
-    function() setNoFog(S.noFog) end, "no fog kabut hilang visual")
-addSlider(g11, "Camera FOV", 50, 120, 5,
+do -- v1.5.3: local temporer blok ini bebas setelah selesai (batas 200 register Luau)
+local g11 = H.addGroup(PLAYER, "Player", "Visual")
+H.addToggle(g11, "Fullbright (terang)", function() return S.fullbright end, function(v) S.fullbright = v end,
+    function() H.setFullbright(S.fullbright) end, "fullbright terang gelap visual")
+H.addToggle(g11, "No Fog (hilangkan kabut)", function() return S.noFog end, function(v) S.noFog = v end,
+    function() H.setNoFog(S.noFog) end, "no fog kabut hilang visual")
+H.addSlider(g11, "Camera FOV", 50, 120, 5,
     function() return S.camFOV end,
     function(v)
         S.camFOV = v
-        applyCamFOV()
+        H.applyCamFOV()
     end, nil, "camera fov sudut pandang visual")
 
-local g12 = addGroup(PLAYER, "Player", "Performa")
-addToggle(g12, "Anti-AFK", function() return S.antiAFK end, function(v) S.antiAFK = v end, nil, "anti afk diam")
-addToggle(g12, "FPS Boost (satu arah)", function() return S.fpsBoost end, function(v) S.fpsBoost = v end,
+local g12 = H.addGroup(PLAYER, "Player", "Performa")
+H.addToggle(g12, "Anti-AFK", function() return S.antiAFK end, function(v) S.antiAFK = v end, nil, "anti afk diam")
+H.addToggle(g12, "FPS Boost (satu arah)", function() return S.fpsBoost end, function(v) S.fpsBoost = v end,
     function()
-        if S.fpsBoost then applyFPSBoost(true) end
+        if S.fpsBoost then H.applyFPSBoost(true) end
     end, "fps boost ringan grafis performa")
-addToggle(g12, "Auto Respawn", function() return S.autoRespawn end, function(v) S.autoRespawn = v end, nil, "auto respawn hidup lagi")
+H.addToggle(g12, "Auto Respawn", function() return S.autoRespawn end, function(v) S.autoRespawn = v end, nil, "auto respawn hidup lagi")
 
-local g12b = addGroup(PLAYER, "Player", "Auto")
-addToggle(g12b, "Auto Farm Universal", function() return S.autoFarm end, function(v) S.autoFarm = v end, nil, "auto farm universal kumpul item koin otomatis")
-addSlider(g12b, "Radius Farm", 10, 100, 5,
+local g12b = H.addGroup(PLAYER, "Player", "Auto")
+H.addToggle(g12b, "Auto Farm Universal", function() return S.autoFarm end, function(v) S.autoFarm = v end, nil, "auto farm universal kumpul item koin otomatis")
+H.addSlider(g12b, "Radius Farm", 10, 100, 5,
     function() return S.farmRadius end, function(v) S.farmRadius = v end, nil, "farm radius jarak kumpul")
-addLabel(g12b, "Best-effort: hanya item yang", C.MUTED)
-addLabel(g12b, "bisa disentuh client. Koin", C.MUTED)
-addLabel(g12b, "server-side tidak bisa.", C.MUTED)
+H.addLabel(g12b, "Best-effort: hanya item yang", C.MUTED)
+H.addLabel(g12b, "bisa disentuh client. Koin", C.MUTED)
+H.addLabel(g12b, "server-side tidak bisa.", C.MUTED)
 
-local g14 = addGroup(PLAYER, "Player", "Anti-Deteksi (Stealth)")
-addLabel(g14, "Stealth MENGURANGI risiko,", C.GOLD)
-addLabel(g14, "bukan anti-ban 100%. Tidak ada", C.GOLD)
-addLabel(g14, "bypass permanen. Byfron = Delta.", C.GOLD)
-addLabel(g14, "Jangan Fly/Speed/Teleport besar", C.MUTED)
-addLabel(g14, "di map dengan anti-cheat ketat.", C.MUTED)
-addToggle(g14, "Stealth Mode (mode aman)", function() return S.stealth end, function(v) S.stealth = v end,
-    function() setStealth(S.stealth) end, "stealth mode aman anti deteksi sembunyi")
-addToggle(g14, "Gerakan Manusiawi", function() return S.humanMove end, function(v) S.humanMove = v end, nil, "gerakan manusiawi human jalan bertahap natural")
-addToggle(g14, "Sembunyikan Watermark", function() return S.hideWatermark end, function(v) S.hideWatermark = v end, nil, "sembunyikan watermark hide")
-addButton(g14, "PANIC! Matikan Semua Cheat", function()
-    if panicMode then panicMode() end
-    closePanel()
-    setStatus("PANIC: semua cheat MATI. Buka lagi via tombol DH.")
+local g14 = H.addGroup(PLAYER, "Player", "Anti-Deteksi (Stealth)")
+H.addLabel(g14, "Stealth MENGURANGI risiko,", C.GOLD)
+H.addLabel(g14, "bukan anti-ban 100%. Tidak ada", C.GOLD)
+H.addLabel(g14, "bypass permanen. Byfron = Delta.", C.GOLD)
+H.addLabel(g14, "Jangan Fly/Speed/Teleport besar", C.MUTED)
+H.addLabel(g14, "di map dengan anti-cheat ketat.", C.MUTED)
+H.addToggle(g14, "Stealth Mode (mode aman)", function() return S.stealth end, function(v) S.stealth = v end,
+    function() H.setStealth(S.stealth) end, "stealth mode aman anti deteksi sembunyi")
+H.addToggle(g14, "Gerakan Manusiawi", function() return S.humanMove end, function(v) S.humanMove = v end, nil, "gerakan manusiawi human jalan bertahap natural")
+H.addToggle(g14, "Sembunyikan Watermark", function() return S.hideWatermark end, function(v) S.hideWatermark = v end, nil, "sembunyikan watermark hide")
+H.addButton(g14, "PANIC! Matikan Semua Cheat", function()
+    if H.panicMode then H.panicMode() end
+    H.closePanel()
+    H.setStatus("PANIC: semua cheat MATI. Buka lagi via tombol DH.")
 end, Color3.fromRGB(180, 20, 20), "panic darurat matikan semua off emergency")
-addLabel(g14, "Panic: sembunyikan panel + mati-", C.MUTED)
-addLabel(g14, "kan semua cheat + kembalikan", C.MUTED)
-addLabel(g14, "setting ke normal (1 ketuk).", C.MUTED)
-addLabel(g14, "Tombol darurat (!) juga ada di", C.MUTED)
-addLabel(g14, "header panel, sebelah tombol X.", C.MUTED)
+H.addLabel(g14, "Panic: sembunyikan panel + mati-", C.MUTED)
+H.addLabel(g14, "kan semua cheat + kembalikan", C.MUTED)
+H.addLabel(g14, "setting ke normal (1 ketuk).", C.MUTED)
+H.addLabel(g14, "Tombol darurat (!) juga ada di", C.MUTED)
+H.addLabel(g14, "header panel, sebelah tombol X.", C.MUTED)
 
+end -- Player
 -- ---------- Teleport ----------
-local g15 = addGroup(TP, "Teleport", "Pemain")
-addLabel(g15, "Pilih pemain di daftar di bawah untuk teleport.", C.MUTED)
+do -- v1.5.3: local temporer blok ini bebas setelah selesai (batas 200 register Luau)
+local g15 = H.addGroup(TP, "Teleport", "Pemain")
+H.addLabel(g15, "Pilih pemain di daftar di bawah untuk teleport.", C.MUTED)
 local playerSearchText = ""
 local playerSearchBox = Instance.new("TextBox")
 playerSearchBox.Size = UDim2.new(1, -8, 0, 34)
@@ -3743,10 +3766,10 @@ playerSearchBox.TextSize = 14
 playerSearchBox.Font = Enum.Font.SourceSans
 playerSearchBox.ClearTextOnFocus = false
 playerSearchBox.Parent = g15
-corner6(playerSearchBox)
-track(playerSearchBox:GetPropertyChangedSignal("Text"):Connect(function()
+H.corner6(playerSearchBox)
+H.track(playerSearchBox:GetPropertyChangedSignal("Text"):Connect(function()
     playerSearchText = playerSearchBox.Text or ""
-    if updatePlayerList then updatePlayerList() end
+    if H.updatePlayerList then H.updatePlayerList() end
 end))
 
 local playerListFrame = Instance.new("Frame")
@@ -3759,7 +3782,7 @@ do
     l.Parent = playerListFrame
 end
 
-updatePlayerList = function()
+H.updatePlayerList = function()
     for _, child in ipairs(playerListFrame:GetChildren()) do
         if child:IsA("TextButton") or child:IsA("TextLabel") then child:Destroy() end
     end
@@ -3777,8 +3800,8 @@ updatePlayerList = function()
             b.TextSize = 13
             b.Font = Enum.Font.SourceSansBold
             b.Parent = playerListFrame
-            corner6(b)
-            b.MouseButton1Click:Connect(function() tpToPlayer(plr) end)
+            H.corner6(b)
+            b.MouseButton1Click:Connect(function() H.tpToPlayer(plr) end)
         end
     end
     if count == 0 then
@@ -3793,21 +3816,21 @@ updatePlayerList = function()
     end
 end
 
-addButton(g15, "Refresh Daftar Pemain", function()
-    updatePlayerList()
-    setStatus("Daftar pemain diperbarui.")
+H.addButton(g15, "Refresh Daftar Pemain", function()
+    H.updatePlayerList()
+    H.setStatus("Daftar pemain diperbarui.")
 end, nil, "refresh daftar pemain teleport")
-addToggle(g15, "Click Teleport (klik = pindah)", function() return S.clickTP end, function(v) S.clickTP = v end, nil, "click teleport klik pindah")
+H.addToggle(g15, "Click Teleport (klik = pindah)", function() return S.clickTP end, function(v) S.clickTP = v end, nil, "click teleport klik pindah")
 
-local g16 = addGroup(TP, "Teleport", "Lokasi Tersimpan")
+local g16 = H.addGroup(TP, "Teleport", "Lokasi Tersimpan")
 for i = 1, 5 do
     local idx = i
-    addButton(g16, "Simpan Slot " .. tostring(idx), function() saveSlot(idx) end, nil, "simpan slot lokasi save")
-    addButton(g16, "Teleport ke Slot " .. tostring(idx), function() loadSlot(idx) end, nil, "teleport slot lokasi load")
+    H.addButton(g16, "Simpan Slot " .. tostring(idx), function() H.saveSlot(idx) end, nil, "simpan slot lokasi save")
+    H.addButton(g16, "Teleport ke Slot " .. tostring(idx), function() H.loadSlot(idx) end, nil, "teleport slot lokasi load")
 end
 
-local g17 = addGroup(TP, "Teleport", "Riwayat")
-addLabel(g17, "Riwayat teleport terakhir (otomatis terisi).", C.MUTED)
+local g17 = H.addGroup(TP, "Teleport", "Riwayat")
+H.addLabel(g17, "Riwayat teleport terakhir (otomatis terisi).", C.MUTED)
 local historyFrame = Instance.new("Frame")
 historyFrame.Size = UDim2.new(1, -8, 0, 120)
 historyFrame.BackgroundTransparency = 1
@@ -3817,7 +3840,7 @@ do
     l.Padding = UDim.new(0, 4)
     l.Parent = historyFrame
 end
-local function refreshHistory()
+function H.refreshHistory()
     for _, child in ipairs(historyFrame:GetChildren()) do
         if child:IsA("TextButton") or child:IsA("TextLabel") then child:Destroy() end
     end
@@ -3849,69 +3872,72 @@ local function refreshHistory()
         b.TextSize = 13
         b.Font = Enum.Font.SourceSansBold
         b.Parent = historyFrame
-        corner6(b)
+        H.corner6(b)
         local pos = h.pos
-        b.MouseButton1Click:Connect(function() tpTo(pos) end)
+        b.MouseButton1Click:Connect(function() H.tpTo(pos) end)
     end
 end
-addButton(g17, "Hapus Riwayat Teleport", function()
+H.addButton(g17, "Hapus Riwayat Teleport", function()
     for i = #tpHistory, 1, -1 do table.remove(tpHistory, i) end
-    pcall(refreshHistory)
-    setStatus("Riwayat teleport dihapus.")
+    pcall(H.refreshHistory)
+    H.setStatus("Riwayat teleport dihapus.")
 end, nil, "hapus riwayat teleport hapus history")
 -- riwayat diperbarui tiap kali daftar pemain diperbarui
-local _oldUpdatePlayerList = updatePlayerList
-updatePlayerList = function()
+local _oldUpdatePlayerList = H.updatePlayerList
+H.updatePlayerList = function()
     _oldUpdatePlayerList()
-    refreshHistory()
+    H.refreshHistory()
 end
 
+end -- Teleport
 -- ---------- World ----------
-local g18 = addGroup(WORLD, "World", "Kamera & Spectate")
-addToggle(g18, "Free Cam (WASD + Q/E, PC)", function() return S.freeCam end, function(v) S.freeCam = v end,
-    function() setFreeCam(S.freeCam) end, "free cam kamera bebas")
-addToggle(g18, "Spectate Pemain", function() return S.spectate end, function(v) S.spectate = v end,
+local serverInfo -- v1.5.3: di-hoist, dipakai juga updater FPS di tab Settings
+do -- v1.5.3: local temporer blok ini bebas setelah selesai (batas 200 register Luau)
+local g18 = H.addGroup(WORLD, "World", "Kamera & Spectate")
+H.addToggle(g18, "Free Cam (WASD + Q/E, PC)", function() return S.freeCam end, function(v) S.freeCam = v end,
+    function() H.setFreeCam(S.freeCam) end, "free cam kamera bebas")
+H.addToggle(g18, "Spectate Pemain", function() return S.spectate end, function(v) S.spectate = v end,
     function()
         if S.spectate then
             spectateIdx = 0
-            spectateApply()
+            H.spectateApply()
         else
-            spectateStop()
+            H.spectateStop()
         end
     end, "spectate lihat pemain")
-addButton(g18, "Spectate: Pemain Berikutnya", function()
-    if S.spectate then spectateApply() end
+H.addButton(g18, "Spectate: Pemain Berikutnya", function()
+    if S.spectate then H.spectateApply() end
 end, nil, "spectate berikutnya next pemain")
-addButton(g18, "Follow: Pemain Terdekat", function()
-    local best = pickNearestPlayer()
-    if best then setStatus("Follow: " .. best.Name) else setStatus("Follow: tidak ada pemain lain.") end
+H.addButton(g18, "Follow: Pemain Terdekat", function()
+    local best = H.pickNearestPlayer()
+    if best then H.setStatus("Follow: " .. best.Name) else H.setStatus("Follow: tidak ada pemain lain.") end
 end, nil, "follow ikuti pemain terdekat")
-addToggle(g18, "Follow Pemain", function() return S.follow end, function(v) S.follow = v end,
+H.addToggle(g18, "Follow Pemain", function() return S.follow end, function(v) S.follow = v end,
     function(v)
         if v then -- v1.4 (R12): toggle ON langsung pilih pemain terdekat
-            local best = pickNearestPlayer()
-            if best and setStatus then setStatus("Follow: " .. best.Name) end
+            local best = H.pickNearestPlayer()
+            if best and H.setStatus then H.setStatus("Follow: " .. best.Name) end
         end
     end, "follow ikuti pemain")
-addSlider(g18, "Jarak Follow", 3, 30, 1,
+H.addSlider(g18, "Jarak Follow", 3, 30, 1,
     function() return S.followDist end, function(v) S.followDist = v end, nil, "follow jarak ikuti pemain distance")
-addToggle(g18, "Zoom Unlock", function() return S.zoomUnlock end, function(v) S.zoomUnlock = v end,
-    function() applyCamFOV() end, "zoom unlock kamera jauh max zoom")
-addSlider(g18, "Max Zoom Kamera", 100, 1000, 50,
+H.addToggle(g18, "Zoom Unlock", function() return S.zoomUnlock end, function(v) S.zoomUnlock = v end,
+    function() H.applyCamFOV() end, "zoom unlock kamera jauh max zoom")
+H.addSlider(g18, "Max Zoom Kamera", 100, 1000, 50,
     function() return S.zoomMax end,
-    function(v) S.zoomMax = v applyCamFOV() end, nil, "zoom maksimal kamera max distance")
+    function(v) S.zoomMax = v H.applyCamFOV() end, nil, "zoom maksimal kamera max distance")
 
-local g19 = addGroup(WORLD, "World", "Server")
-addButton(g19, "Server Hop (pindah server)", function()
-    setStatus("Server Hop: mencari server...")
-    task.spawn(serverHop)
+local g19 = H.addGroup(WORLD, "World", "Server")
+H.addButton(g19, "Server Hop (pindah server)", function()
+    H.setStatus("Server Hop: mencari server...")
+    task.spawn(H.serverHop)
 end, nil, "server hop pindah server")
-addButton(g19, "Rejoin (masuk ulang game)", function()
-    setStatus("Rejoin...")
-    rejoin()
+H.addButton(g19, "Rejoin (masuk ulang game)", function()
+    H.setStatus("Rejoin...")
+    H.rejoin()
 end, nil, "rejoin masuk ulang game")
-addToggle(g19, "Auto Rejoin (maks 3x)", function() return S.autoRejoin end, function(v) S.autoRejoin = v end, nil, "auto rejoin otomatis masuk ulang kick disconnect")
-local serverInfo = Instance.new("TextLabel")
+H.addToggle(g19, "Auto Rejoin (maks 3x)", function() return S.autoRejoin end, function(v) S.autoRejoin = v end, nil, "auto rejoin otomatis masuk ulang kick disconnect")
+serverInfo = Instance.new("TextLabel")
 serverInfo.Size = UDim2.new(1, -8, 0, 66)
 serverInfo.BackgroundColor3 = C.PANEL2
 serverInfo.TextColor3 = C.TEXT
@@ -3920,22 +3946,22 @@ serverInfo.Font = Enum.Font.SourceSans
 serverInfo.TextWrapped = true
 serverInfo.Text = "Server: memuat..."
 serverInfo.Parent = g19
-corner6(serverInfo)
+H.corner6(serverInfo)
 
-local g20 = addGroup(WORLD, "World", "Radar")
-addToggle(g20, "Radar Minimap 360°", function() return S.radar end, function(v) S.radar = v end,
-    function() setRadarEnabled(S.radar) end, "radar minimap peta musuh 360")
-addSlider(g20, "Jarak Radar", 50, 500, 25,
+local g20 = H.addGroup(WORLD, "World", "Radar")
+H.addToggle(g20, "Radar Minimap 360°", function() return S.radar end, function(v) S.radar = v end,
+    function() H.setRadarEnabled(S.radar) end, "radar minimap peta musuh 360")
+H.addSlider(g20, "Jarak Radar", 50, 500, 25,
     function() return S.radarRange end, function(v) S.radarRange = v end, nil, "radar jarak range")
-addSlider(g20, "Zoom Radar", 0.5, 3, 0.5,
+H.addSlider(g20, "Zoom Radar", 0.5, 3, 0.5,
     function() return S.radarZoom end, function(v) S.radarZoom = v end,
     function(v) return string.format("%.1fx", v) end, "radar zoom perbesar")
-addLabel(g20, "Radar di pojok kanan bawah, bisa", C.MUTED)
-addLabel(g20, "di-drag. Merah = musuh, giok =", C.MUTED)
-addLabel(g20, "teman, emas di tengah = kamu.", C.MUTED)
+H.addLabel(g20, "Radar di pojok kanan bawah, bisa", C.MUTED)
+H.addLabel(g20, "di-drag. Merah = musuh, giok =", C.MUTED)
+H.addLabel(g20, "teman, emas di tengah = kamu.", C.MUTED)
 
-local g20b = addGroup(WORLD, "World", "Lingkungan Dunia")
-addCycle(g20b, "Waktu Dunia (jam)", { "00:00", "06:00", "12:00", "14:00", "18:00", "24:00" },
+local g20b = H.addGroup(WORLD, "World", "Lingkungan Dunia")
+H.addCycle(g20b, "Waktu Dunia (jam)", { "00:00", "06:00", "12:00", "14:00", "18:00", "24:00" },
     function()
         if S.timeCycle == 0 then return 1
         elseif S.timeCycle == 6 then return 2
@@ -3949,8 +3975,9 @@ addCycle(g20b, "Waktu Dunia (jam)", { "00:00", "06:00", "12:00", "14:00", "18:00
         S.timeCycle = map[v]
         pcall(function() Lighting.ClockTime = S.timeCycle end)
     end, "waktu dunia jam siang malam time")
-addLabel(g20b, "Ubah jam dunia di client (visual saja).", C.MUTED)
+H.addLabel(g20b, "Ubah jam dunia di client (visual saja).", C.MUTED)
 
+end -- World
 -- ============================================================
 --  v1.5 PRIVATE: Tab Audit / Map Guard (alat audit defensif)
 --  HANYA untuk map dengan izin developer-nya. Hanya Tiiezhu +
@@ -3961,6 +3988,7 @@ addLabel(g20b, "Ubah jam dunia di client (visual saja).", C.MUTED)
 --  status jujur. JUJUR: Source script server TIDAK bisa dibaca
 --  dari client — audit penuh butuh akses developer/tester.
 -- ============================================================
+do -- v1.5.3: local temporer blok ini bebas setelah selesai (batas 200 register Luau)
 local AUDIT_SUSPECT_SRC = { "loadstring", "require", "httpget", "httppost", "getgenv", "gethui", "setmetatable" }
 local AUDIT_SUSPECT_NAME = { "backdoor", "virus", "inject", "hidden", "secret", "exploit", "malware" }
 local AUDIT_GENERIC_REMOTE = { "remote", "event", "remoteevent", "admin", "give", "backdoor", "test", "123", "a", "x" }
@@ -3970,7 +3998,7 @@ local auditCache = nil -- {at = tick, data = {...}}
 local auditResultLabel = nil
 local auditSummaryLabel = nil
 
-local function auditHasWord(hay, words)
+function H.auditHasWord(hay, words)
     local low = string.lower(hay or "")
     for _, w in ipairs(words) do
         if string.find(low, w, 1, true) then return w end
@@ -3978,7 +4006,7 @@ local function auditHasWord(hay, words)
     return nil
 end
 
-local function auditFullName(inst)
+function H.auditFullName(inst)
     local ok, name = pcall(function() return inst:GetFullName() end)
     if ok and name and name ~= "" then return name end
     return inst.Name or "?"
@@ -3986,7 +4014,7 @@ end
 
 -- Satu pass GetDescendants(): kumpulkan script + remote + flag.
 -- Dipakai ulang oleh ketiga tombol scan (cache 2 dtk, M5 v1.4).
-local function auditCollect()
+function H.auditCollect()
     local now = tick()
     if auditCache and (now - auditCache.at) < 2 then return auditCache.data end
     local data = { scripts = {}, remotes = {}, flags = {}, unreadable = 0 }
@@ -3996,7 +4024,7 @@ local function auditCollect()
         local low = string.lower(inst.Name or "")
         for _, g in ipairs(AUDIT_GENERIC_REMOTE) do
             if low == g then
-                table.insert(data.flags, "REMOTE GENERIK (" .. inst.Name .. "): " .. auditFullName(inst))
+                table.insert(data.flags, "REMOTE GENERIK (" .. inst.Name .. "): " .. H.auditFullName(inst))
                 break
             end
         end
@@ -4005,21 +4033,21 @@ local function auditCollect()
         table.insert(data.scripts, inst)
         local nm = inst.Name or ""
         nameCount[nm] = (nameCount[nm] or 0) + 1
-        local badName = auditHasWord(nm, AUDIT_SUSPECT_NAME)
+        local badName = H.auditHasWord(nm, AUDIT_SUSPECT_NAME)
         if badName then
-            table.insert(data.flags, "NAMA MENCURIGAKAN (" .. badName .. "): " .. auditFullName(inst))
+            table.insert(data.flags, "NAMA MENCURIGAKAN (" .. badName .. "): " .. H.auditFullName(inst))
         end
         if checkParent then
             local par = inst.Parent
             if par and par:IsA("BasePart") then
-                table.insert(data.flags, "SCRIPT DI DALAM PART: " .. auditFullName(inst))
+                table.insert(data.flags, "SCRIPT DI DALAM PART: " .. H.auditFullName(inst))
             end
         end
         local srcOk, src = pcall(function() return inst.Source end)
         if srcOk and type(src) == "string" and src ~= "" then
-            local badSrc = auditHasWord(src, AUDIT_SUSPECT_SRC)
+            local badSrc = H.auditHasWord(src, AUDIT_SUSPECT_SRC)
             if badSrc then
-                table.insert(data.flags, "SOURCE MENCURIGAKAN (" .. badSrc .. "): " .. auditFullName(inst))
+                table.insert(data.flags, "SOURCE MENCURIGAKAN (" .. badSrc .. "): " .. H.auditFullName(inst))
             end
         else
             data.unreadable = data.unreadable + 1
@@ -4056,7 +4084,7 @@ local function auditCollect()
     return data
 end
 
-local function auditRender(lines, summaryText)
+function H.auditRender(lines, summaryText)
     auditResults = lines
     if auditSummaryLabel then
         auditSummaryLabel.Text = summaryText or ""
@@ -4068,8 +4096,8 @@ local function auditRender(lines, summaryText)
     end
 end
 
-local function auditScanScripts()
-    local data = auditCollect()
+function H.auditScanScripts()
+    local data = H.auditCollect()
     auditSummary.scripts = #data.scripts
     auditSummary.remotes = #data.remotes
     auditSummary.flags = #data.flags
@@ -4081,15 +4109,15 @@ local function auditScanScripts()
     for _, f in ipairs(data.flags) do table.insert(lines, "! " .. f) end
     for _, inst in ipairs(data.scripts) do
         if #lines >= 50 then break end
-        table.insert(lines, inst.ClassName .. ": " .. auditFullName(inst))
+        table.insert(lines, inst.ClassName .. ": " .. H.auditFullName(inst))
     end
-    auditRender(lines, "Scan Map selesai: " .. tostring(#data.scripts) .. " script, "
+    H.auditRender(lines, "Scan Map selesai: " .. tostring(#data.scripts) .. " script, "
         .. tostring(#data.flags) .. " flag. Source server tidak bisa dibaca dari client.")
-    if setStatus then setStatus("Audit: Scan Map selesai — " .. tostring(#data.scripts) .. " script, " .. tostring(#data.flags) .. " flag.") end
+    if H.setStatus then H.setStatus("Audit: Scan Map selesai — " .. tostring(#data.scripts) .. " script, " .. tostring(#data.flags) .. " flag.") end
 end
 
-local function auditScanBackdoor()
-    local data = auditCollect()
+function H.auditScanBackdoor()
+    local data = H.auditCollect()
     auditSummary.scripts = #data.scripts
     auditSummary.remotes = #data.remotes
     auditSummary.flags = #data.flags
@@ -4107,12 +4135,12 @@ local function auditScanBackdoor()
             table.insert(lines, "! " .. f)
         end
     end
-    auditRender(lines, "Cari Backdoor selesai: " .. tostring(#data.flags) .. " flag.")
-    if setStatus then setStatus("Audit: Cari Backdoor selesai — " .. tostring(#data.flags) .. " flag.") end
+    H.auditRender(lines, "Cari Backdoor selesai: " .. tostring(#data.flags) .. " flag.")
+    if H.setStatus then H.setStatus("Audit: Cari Backdoor selesai — " .. tostring(#data.flags) .. " flag.") end
 end
 
-local function auditScanRemote()
-    local data = auditCollect()
+function H.auditScanRemote()
+    local data = H.auditCollect()
     auditSummary.scripts = #data.scripts
     auditSummary.remotes = #data.remotes
     auditSummary.flags = #data.flags
@@ -4121,17 +4149,17 @@ local function auditScanRemote()
     lines[1] = "Remote: " .. tostring(#data.remotes) .. " (ReplicatedStorage + Workspace)."
     for _, inst in ipairs(data.remotes) do
         if #lines >= 50 then break end
-        table.insert(lines, inst.ClassName .. ": " .. auditFullName(inst))
+        table.insert(lines, inst.ClassName .. ": " .. H.auditFullName(inst))
     end
     if #data.remotes == 0 then lines[2] = "Tidak ada RemoteEvent/RemoteFunction ditemukan." end
-    auditRender(lines, "Scan Remote selesai: " .. tostring(#data.remotes) .. " remote.")
-    if setStatus then setStatus("Audit: Scan Remote selesai — " .. tostring(#data.remotes) .. " remote.") end
+    H.auditRender(lines, "Scan Remote selesai: " .. tostring(#data.remotes) .. " remote.")
+    if H.setStatus then H.setStatus("Audit: Scan Remote selesai — " .. tostring(#data.remotes) .. " remote.") end
 end
 
-local function auditCopyReport()
+function H.auditCopyReport()
     local data = auditCache and auditCache.data or nil
     local report = {}
-    table.insert(report, "DongHub v1.5.2 Private — Laporan Audit Map Guard")
+    table.insert(report, "DongHub v1.5.3 Private — Laporan Audit Map Guard")
     table.insert(report, "Game: " .. tostring(game.PlaceId) .. " | JobId: " .. tostring(game.JobId):sub(1, 8))
     table.insert(report, "Total Script: " .. tostring(auditSummary.scripts))
     table.insert(report, "Total Remote: " .. tostring(auditSummary.remotes))
@@ -4149,41 +4177,41 @@ local function auditCopyReport()
     if typeof(setclipboard) == "function" then
         ok = pcall(setclipboard, text)
     end
-    if setStatus then
-        setStatus(ok and "Laporan disalin ke clipboard." or "Salin laporan: executor ini tidak dukung setclipboard.")
+    if H.setStatus then
+        H.setStatus(ok and "Laporan disalin ke clipboard." or "Salin laporan: executor ini tidak dukung setclipboard.")
     end
 end
 
-local function auditClearResults()
+function H.auditClearResults()
     auditResults = {}
     auditCache = nil
     auditSummary = { scripts = 0, remotes = 0, flags = 0, unreadable = 0 }
-    auditRender({ "Belum ada hasil scan. Tekan Scan Map / Cari Backdoor / Scan Remote." },
+    H.auditRender({ "Belum ada hasil scan. Tekan Scan Map / Cari Backdoor / Scan Remote." },
         "Hasil scan dikosongkan.")
-    if setStatus then setStatus("Audit: hasil scan dihapus.") end
+    if H.setStatus then H.setStatus("Audit: hasil scan dihapus.") end
 end
 
 -- ---------- Audit ----------
-local g26 = addGroup(AUDIT, "Audit", "Scan Script")
-addButton(g26, "Scan Map (Script Scanner)", function() auditScanScripts() end, C.JADE, "scan map script scanner audit guard pindai")
-addLabel(g26, "Scan sekali per klik, bukan", C.MUTED)
-addLabel(g26, "tiap frame. Source server", C.MUTED)
-addLabel(g26, "tidak bisa dibaca dari client.", C.MUTED)
+local g26 = H.addGroup(AUDIT, "Audit", "Scan Script")
+H.addButton(g26, "Scan Map (Script Scanner)", function() H.auditScanScripts() end, C.JADE, "scan map script scanner audit guard pindai")
+H.addLabel(g26, "Scan sekali per klik, bukan", C.MUTED)
+H.addLabel(g26, "tiap frame. Source server", C.MUTED)
+H.addLabel(g26, "tidak bisa dibaca dari client.", C.MUTED)
 
-local g27 = addGroup(AUDIT, "Audit", "Deteksi Backdoor")
-addButton(g27, "Cari Backdoor", function() auditScanBackdoor() end, C.JADE, "cari backdoor deteksi audit guard map")
-addLabel(g27, "Flag = mencurigakan, bukan", C.MUTED)
-addLabel(g27, "bukti. Tidak ada flag bukan", C.MUTED)
-addLabel(g27, "berarti 100% bersih.", C.MUTED)
+local g27 = H.addGroup(AUDIT, "Audit", "Deteksi Backdoor")
+H.addButton(g27, "Cari Backdoor", function() H.auditScanBackdoor() end, C.JADE, "cari backdoor deteksi audit guard map")
+H.addLabel(g27, "Flag = mencurigakan, bukan", C.MUTED)
+H.addLabel(g27, "bukti. Tidak ada flag bukan", C.MUTED)
+H.addLabel(g27, "berarti 100% bersih.", C.MUTED)
 
-local g28 = addGroup(AUDIT, "Audit", "Remote")
-addButton(g28, "Scan Remote (Event/Function)", function() auditScanRemote() end, C.JADE, "scan remote event function audit guard")
-addLabel(g28, "Remote di ReplicatedStorage", C.MUTED)
-addLabel(g28, "+ Workspace.", C.MUTED)
+local g28 = H.addGroup(AUDIT, "Audit", "Remote")
+H.addButton(g28, "Scan Remote (Event/Function)", function() H.auditScanRemote() end, C.JADE, "scan remote event function audit guard")
+H.addLabel(g28, "Remote di ReplicatedStorage", C.MUTED)
+H.addLabel(g28, "+ Workspace.", C.MUTED)
 
-local g29 = addGroup(AUDIT, "Audit", "Laporan")
-addButton(g29, "Salin Laporan", function() auditCopyReport() end, C.JADE, "salin laporan copy audit hasil report")
-addButton(g29, "Hapus Hasil Scan", function() auditClearResults() end, nil, "hapus hasil scan clear audit kosong")
+local g29 = H.addGroup(AUDIT, "Audit", "Laporan")
+H.addButton(g29, "Salin Laporan", function() H.auditCopyReport() end, C.JADE, "salin laporan copy audit hasil report")
+H.addButton(g29, "Hapus Hasil Scan", function() H.auditClearResults() end, nil, "hapus hasil scan clear audit kosong")
 auditSummaryLabel = Instance.new("TextLabel")
 auditSummaryLabel.Size = UDim2.new(1, -8, 0, 40)
 auditSummaryLabel.BackgroundColor3 = C.PANEL2
@@ -4194,7 +4222,7 @@ auditSummaryLabel.TextWrapped = true
 auditSummaryLabel.TextXAlignment = Enum.TextXAlignment.Left
 auditSummaryLabel.Text = "Belum ada hasil scan."
 auditSummaryLabel.Parent = g29
-corner6(auditSummaryLabel)
+H.corner6(auditSummaryLabel)
 local auditScroll = Instance.new("ScrollingFrame")
 auditScroll.Size = UDim2.new(1, -8, 0, 170)
 auditScroll.BackgroundColor3 = C.PANEL2
@@ -4204,7 +4232,7 @@ auditScroll.ScrollBarImageColor3 = C.GOLD
 auditScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
 auditScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 auditScroll.Parent = g29
-corner6(auditScroll)
+H.corner6(auditScroll)
 auditResultLabel = Instance.new("TextLabel")
 auditResultLabel.Size = UDim2.new(1, -4, 0, 0)
 auditResultLabel.AutomaticSize = Enum.AutomaticSize.Y
@@ -4217,102 +4245,104 @@ auditResultLabel.TextXAlignment = Enum.TextXAlignment.Left
 auditResultLabel.TextYAlignment = Enum.TextYAlignment.Top
 auditResultLabel.Text = "Belum ada hasil scan. Tekan Scan Map / Cari Backdoor / Scan Remote."
 auditResultLabel.Parent = auditScroll
-addLabel(g29, "HANYA pakai dengan izin", C.MUTED)
-addLabel(g29, "developer map-nya.", C.MUTED)
+H.addLabel(g29, "HANYA pakai dengan izin", C.MUTED)
+H.addLabel(g29, "developer map-nya.", C.MUTED)
 
+end -- Audit
 -- ---------- Settings ----------
-local g21 = addGroup(SETTING, "Settings", "Tampilan & Animasi")
-addToggle(g21, "Watermark DongHub (pojok kanan)", function() return S.watermark end, function(v) S.watermark = v end, nil, "watermark tampil logo")
-addToggle(g21, "Animasi Background (huruf jatuh)", function() return S.bgAnim end, function(v) S.bgAnim = v end,
-    function() if setBgAnimEnabled then setBgAnimEnabled(S.bgAnim) end end, "animasi background huruf jatuh")
-addToggle(g21, "Splash 3.5 detik (Video 2)", function() return S.splashLong end, function(v) S.splashLong = v end, nil, "splash loading detik intro")
-addCycle(g21, "Tema Warna Custom", THEME_NAMES,
-    function() return S.themeColor end, function(v) S.themeColor = v pcall(applyTheme) end, "tema warna custom donghua emas merah jade biru")
-addCycle(g21, "Mode Gelap / Terang Panel", THEME_MODES,
-    function() return S.themeMode end, function(v) S.themeMode = v pcall(applyThemeMode) end, "mode gelap terang panel dark light tema")
-addCycle(g21, "Ukuran Font Panel", FONT_SIZES,
-    function() return S.fontSize end, function(v) S.fontSize = v pcall(applyFontSize) end, "ukuran font panel kecil sedang besar text size")
-addCycle(g21, "Preset Grafik", GRAPHICS_PRESETS,
-    function() return S.graphicsPreset end, function(v) S.graphicsPreset = v pcall(applyGraphics) end, "preset grafik low medium high kualitas")
-addToggle(g21, "Hapus Tekstur / Low Poly", function() return S.lowPoly end, function(v) S.lowPoly = v end,
-    function() applyLowPoly(S.lowPoly) end, "hapus tekstur low poly ringan fps")
-addToggle(g21, "Mode Hemat Baterai", function() return S.batteryMode end, function(v) S.batteryMode = v end,
+do -- v1.5.3: local temporer blok ini bebas setelah selesai (batas 200 register Luau)
+local g21 = H.addGroup(SETTING, "Settings", "Tampilan & Animasi")
+H.addToggle(g21, "Watermark DongHub (pojok kanan)", function() return S.watermark end, function(v) S.watermark = v end, nil, "watermark tampil logo")
+H.addToggle(g21, "Animasi Background (huruf jatuh)", function() return S.bgAnim end, function(v) S.bgAnim = v end,
+    function() if H.setBgAnimEnabled then H.setBgAnimEnabled(S.bgAnim) end end, "animasi background huruf jatuh")
+H.addToggle(g21, "Splash 3.5 detik (Video 2)", function() return S.splashLong end, function(v) S.splashLong = v end, nil, "splash loading detik intro")
+H.addCycle(g21, "Tema Warna Custom", THEME_NAMES,
+    function() return S.themeColor end, function(v) S.themeColor = v pcall(H.applyTheme) end, "tema warna custom donghua emas merah jade biru")
+H.addCycle(g21, "Mode Gelap / Terang Panel", THEME_MODES,
+    function() return S.themeMode end, function(v) S.themeMode = v pcall(H.applyThemeMode) end, "mode gelap terang panel dark light tema")
+H.addCycle(g21, "Ukuran Font Panel", FONT_SIZES,
+    function() return S.fontSize end, function(v) S.fontSize = v pcall(H.applyFontSize) end, "ukuran font panel kecil sedang besar text size")
+H.addCycle(g21, "Preset Grafik", GRAPHICS_PRESETS,
+    function() return S.graphicsPreset end, function(v) S.graphicsPreset = v pcall(H.applyGraphics) end, "preset grafik low medium high kualitas")
+H.addToggle(g21, "Hapus Tekstur / Low Poly", function() return S.lowPoly end, function(v) S.lowPoly = v end,
+    function() H.applyLowPoly(S.lowPoly) end, "hapus tekstur low poly ringan fps")
+H.addToggle(g21, "Mode Hemat Baterai", function() return S.batteryMode end, function(v) S.batteryMode = v end,
     function()
         if S.batteryMode then
             pcall(function() settings().Rendering.QualityLevel = Enum.QualityLevel.Level01 end)
-            if setBgAnimEnabled then setBgAnimEnabled(false) end
+            if H.setBgAnimEnabled then H.setBgAnimEnabled(false) end
         else
-            pcall(applyGraphics)
-            if setBgAnimEnabled then setBgAnimEnabled(S.bgAnim) end
+            pcall(H.applyGraphics)
+            if H.setBgAnimEnabled then H.setBgAnimEnabled(S.bgAnim) end
         end
     end, "hemat baterai battery low fps")
-addSlider(g21, "Volume Suara", 0, 100, 5,
+H.addSlider(g21, "Volume Suara", 0, 100, 5,
     function() return S.volume end,
-    function(v) S.volume = v applyVolume() end, nil, "volume suara sound game")
-addCycle(g21, "Animasi Emote", EMOTE_NAMES,
+    function(v) S.volume = v H.applyVolume() end, nil, "volume suara sound game")
+H.addCycle(g21, "Animasi Emote", EMOTE_NAMES,
     function() return S.emoteId end, function(v) S.emoteId = v end, "emote animasi wave dance point laugh cheer")
-addButton(g21, "Putar Emote", function() playEmote() end, C.JADE, "putar emote main animasi play")
+H.addButton(g21, "Putar Emote", function() H.playEmote() end, C.JADE, "putar emote main animasi play")
 
-local g22 = addGroup(SETTING, "Settings", "Profil Config")
-addLabel(g22, "3 profil: PvP / Santai / Farming.", C.MUTED)
-addLabel(g22, "Simpan dulu, lalu muat 1 ketuk.", C.MUTED)
+local g22 = H.addGroup(SETTING, "Settings", "Profil Config")
+H.addLabel(g22, "3 profil: PvP / Santai / Farming.", C.MUTED)
+H.addLabel(g22, "Simpan dulu, lalu muat 1 ketuk.", C.MUTED)
 for i = 1, 3 do
     local idx = i
     local pname = PROFILE_NAMES[idx]
-    addButton(g22, "Simpan Profil " .. pname, function() saveProfile(idx) end, C.JADE, "profil simpan save " .. string.lower(pname))
-    addButton(g22, "Muat Profil " .. pname, function() loadProfile(idx) end, C.JADE, "profil muat load " .. string.lower(pname))
-    addButton(g22, "Hapus Profil " .. pname, function() deleteProfile(idx) end, nil, "profil hapus delete " .. string.lower(pname))
+    H.addButton(g22, "Simpan Profil " .. pname, function() H.saveProfile(idx) end, C.JADE, "profil simpan save " .. string.lower(pname))
+    H.addButton(g22, "Muat Profil " .. pname, function() H.loadProfile(idx) end, C.JADE, "profil muat load " .. string.lower(pname))
+    H.addButton(g22, "Hapus Profil " .. pname, function() H.deleteProfile(idx) end, nil, "profil hapus delete " .. string.lower(pname))
 end
 
-local g22b = addGroup(SETTING, "Settings", "Deteksi Game")
-addButton(g22b, "Deteksi Game (Game Detector)", function() detectGame() end, C.JADE, "game detector deteksi game placeid")
-addButton(g22b, "Aktifkan Modul Game Ini", function() activateGameModule() end, C.JADE, "modul game blox fruits blade ball aktif")
-addLabel(g22b, "Info game muncul di bar status.", C.MUTED)
-addLabel(g22b, "Modul per-game best-effort: kalau", C.MUTED)
-addLabel(g22b, "objeknya tidak ditemukan, modul", C.MUTED)
-addLabel(g22b, "mati sendiri + beri tahu kamu.", C.MUTED)
+local g22b = H.addGroup(SETTING, "Settings", "Deteksi Game")
+H.addButton(g22b, "Deteksi Game (Game Detector)", function() H.detectGame() end, C.JADE, "game detector deteksi game placeid")
+H.addButton(g22b, "Aktifkan Modul Game Ini", function() H.activateGameModule() end, C.JADE, "modul game blox fruits blade ball aktif")
+H.addLabel(g22b, "Info game muncul di bar status.", C.MUTED)
+H.addLabel(g22b, "Modul per-game best-effort: kalau", C.MUTED)
+H.addLabel(g22b, "objeknya tidak ditemukan, modul", C.MUTED)
+H.addLabel(g22b, "mati sendiri + beri tahu kamu.", C.MUTED)
 
-local g23 = addGroup(SETTING, "Settings", "Keybind")
-addCycle(g23, "Tombol Buka/Tutup Panel", KEYBINDS,
+local g23 = H.addGroup(SETTING, "Settings", "Keybind")
+H.addCycle(g23, "Tombol Buka/Tutup Panel", KEYBINDS,
     function() return S.openKey end, function(v) S.openKey = v end, "keybind tombol buka tutup panel keyboard")
-addLabel(g23, "PC: pakai keybind di atas.", C.MUTED)
-addLabel(g23, "HP: tombol DH di layar.", C.MUTED)
+H.addLabel(g23, "PC: pakai keybind di atas.", C.MUTED)
+H.addLabel(g23, "HP: tombol DH di layar.", C.MUTED)
 
-local g24 = addGroup(SETTING, "Settings", "Info")
-addToggle(g24, "FPS + Ping di Watermark", function() return S.watermarkStats end, function(v) S.watermarkStats = v end, nil, "fps ping watermark statistik")
-addLabel(g24, "Keamanan: pakai AKUN CADANGAN,", C.MUTED)
-addLabel(g24, "bukan akun utama. Tes dulu di", C.MUTED)
-addLabel(g24, "private server / map sepi.", C.MUTED)
-addLabel(g24, "Stealth ada di tab Player.", C.MUTED)
-addLabel(g24, "DongHub v1.5.2 Private -- by Tiiezhu", C.GOLD)
-addLabel(g24, "Tema Donghua: merah, emas, giok.", C.MUTED)
-addLabel(g24, "Grup bisa dilipat (ketuk header).", C.MUTED)
-addLabel(g24, "Cari fitur di kotak atas panel.", C.MUTED)
-local g25 = addGroup(SETTING, "Settings", "Panel & Config")
-addToggle(g25, "Kunci Posisi Panel", function() return S.panelLock end, function(v) S.panelLock = v end,
+local g24 = H.addGroup(SETTING, "Settings", "Info")
+H.addToggle(g24, "FPS + Ping di Watermark", function() return S.watermarkStats end, function(v) S.watermarkStats = v end, nil, "fps ping watermark statistik")
+H.addLabel(g24, "Keamanan: pakai AKUN CADANGAN,", C.MUTED)
+H.addLabel(g24, "bukan akun utama. Tes dulu di", C.MUTED)
+H.addLabel(g24, "private server / map sepi.", C.MUTED)
+H.addLabel(g24, "Stealth ada di tab Player.", C.MUTED)
+H.addLabel(g24, "DongHub v1.5.3 Private -- by Tiiezhu", C.GOLD)
+H.addLabel(g24, "Tema Donghua: merah, emas, giok.", C.MUTED)
+H.addLabel(g24, "Grup bisa dilipat (ketuk header).", C.MUTED)
+H.addLabel(g24, "Cari fitur di kotak atas panel.", C.MUTED)
+local g25 = H.addGroup(SETTING, "Settings", "Panel & Config")
+H.addToggle(g25, "Kunci Posisi Panel", function() return S.panelLock end, function(v) S.panelLock = v end,
     function() pcall(function() frame.Draggable = not S.panelLock end) end, "kunci posisi panel lock drag")
-addToggle(g25, "Auto Save Config", function() return S.autoSave end, function(v) S.autoSave = v end, nil, "auto save config simpan otomatis")
-addLabel(g25, "— Config File —", C.GOLD)
-addButton(g25, "Simpan Config", function() saveConfig() end, C.JADE, "simpan config save")
-addButton(g25, "Muat Config", function()
-    if loadConfig() then
-        refreshAll()
-        setStatus("Config DongHub dimuat.")
+H.addToggle(g25, "Auto Save Config", function() return S.autoSave end, function(v) S.autoSave = v end, nil, "auto save config simpan otomatis")
+H.addLabel(g25, "— Config File —", C.GOLD)
+H.addButton(g25, "Simpan Config", function() H.saveConfig() end, C.JADE, "simpan config save")
+H.addButton(g25, "Muat Config", function()
+    if H.loadConfig() then
+        H.refreshAll()
+        H.setStatus("Config DongHub dimuat.")
     else
-        setStatus("Tidak ada config tersimpan.")
+        H.setStatus("Tidak ada config tersimpan.")
     end
 end, C.JADE, "muat config load")
-addButton(g25, "Reset Config (default)", function()
+H.addButton(g25, "Reset Config (default)", function()
     -- v1.4 (M3): satu jalur reset yang sama dengan "Reset Semua Setting"
-    if resetAllSettings then resetAllSettings() end
+    if H.resetAllSettings then H.resetAllSettings() end
 end, C.RED, "reset config default")
-addLabel(g25, "— Reset Semua —", C.GOLD)
-addButton(g25, "Reset Semua Setting", function()
-    if resetAllSettings then resetAllSettings() end
-    setStatus("Semua setting DongHub direset ke default.")
+H.addLabel(g25, "— Reset Semua —", C.GOLD)
+H.addButton(g25, "Reset Semua Setting", function()
+    if H.resetAllSettings then H.resetAllSettings() end
+    H.setStatus("Semua setting DongHub direset ke default.")
 end, C.RED, "reset semua setting default awal")
-addLabel(g25, "Reset mengembalikan semua", C.MUTED)
-addLabel(g25, "semua kunci setting ke default.", C.MUTED)
+H.addLabel(g25, "Reset mengembalikan semua", C.MUTED)
+H.addLabel(g25, "semua kunci setting ke default.", C.MUTED)
 REG_CTX = nil
 
 -- ============================================================
@@ -4321,45 +4351,45 @@ REG_CTX = nil
 local fpsCount = 0
 local fpsValue = 0
 
-track(RunService.RenderStepped:Connect(function()
+H.track(RunService.RenderStepped:Connect(function()
     fpsCount = fpsCount + 1
-    pcall(updateESP)
-    pcall(updateFOVCircle)
-    pcall(updateCrosshair)
-    pcall(updateAuraCircle)
-    pcall(updateHitboxViz)
-    pcall(updateRadar)
-    pcall(updateItemESP)
-    pcall(aimStep)
-    pcall(triggerStep)
+    pcall(H.updateESP)
+    pcall(H.updateFOVCircle)
+    pcall(H.updateCrosshair)
+    pcall(H.updateAuraCircle)
+    pcall(H.updateHitboxViz)
+    pcall(H.updateRadar)
+    pcall(H.updateItemESP)
+    pcall(H.aimStep)
+    pcall(H.triggerStep)
 end))
 
-track(RunService.Heartbeat:Connect(function(dt)
-    pcall(function() movementStep(dt) end)
-    pcall(freeCamStep, dt)
-    pcall(followStep)
+H.track(RunService.Heartbeat:Connect(function(dt)
+    pcall(function() H.movementStep(dt) end)
+    pcall(H.freeCamStep, dt)
+    pcall(H.followStep)
 end))
 
-track(UserInputService.InputBegan:Connect(function(input, gpe)
+H.track(UserInputService.InputBegan:Connect(function(input, gpe)
     if gpe then return end
     if input.KeyCode == KEYCODES[S.openKey] or input.KeyCode == Enum.KeyCode.RightShift then
-        togglePanel()
+        H.togglePanel()
     end
 end))
 
-track(Players.PlayerAdded:Connect(function()
+H.track(Players.PlayerAdded:Connect(function()
     task.wait(1)
-    if updatePlayerList then updatePlayerList() end
+    if H.updatePlayerList then H.updatePlayerList() end
 end))
 
-track(LocalPlayer.CharacterAdded:Connect(function(char)
+H.track(LocalPlayer.CharacterAdded:Connect(function(char)
     task.wait(1)
     rejoinAttempts = 0
     S.fly = false
-    setFly(false)
-    applySpeedJump()
-    setupAutoRespawn(char)
-    refreshAll()
+    H.setFly(false)
+    H.applySpeedJump()
+    H.setupAutoRespawn(char)
+    H.refreshAll()
 end))
 
 -- info server tiap 1 detik + FPS
@@ -4379,47 +4409,48 @@ task.spawn(function()
                 .. "\nGame: " .. tostring(game.PlaceId)
                 .. "  |  JobId: " .. tostring(game.JobId):sub(1, 8) .. "..."
             if S.watermarkStats and watermark then
-                watermark.Text = "DongHub v1.5.2 Private | FPS: " .. tostring(fpsValue) .. " | Ping: " .. tostring(ping) .. " ms"
+                watermark.Text = "DongHub v1.5.3 Private | FPS: " .. tostring(fpsValue) .. " | Ping: " .. tostring(ping) .. " ms"
             elseif watermark then
-                watermark.Text = "DongHub v1.5.2 Private -- by Tiiezhu"
+                watermark.Text = "DongHub v1.5.3 Private -- by Tiiezhu"
             end
         end)
-        pcall(checkEnemyAlert)
+        pcall(H.checkEnemyAlert)
         task.wait(1)
     end
 end)
 
+end -- Settings
 -- init: muat config lama, terapkan efek samping, isi daftar pemain
 do
-    local hadConfig = loadConfig()
-    pcall(function() applyCollapsedStates() end)
-    if S.fly then setFly(true) end
-    if S.fullbright then setFullbright(true) end
-    if S.noFog then setNoFog(true) end
-    if S.hitbox then applyHitbox(true) end
-    applyCamFOV()
-    applySpeedJump()
-    pcall(applyTheme)
-    pcall(applyThemeMode)
-    pcall(applyFontSize)
-    pcall(applyGraphics)
-    pcall(applyVolume)
-    if S.lowPoly then applyLowPoly(true) end
-    if getCharacter() then setupAutoRespawn(getCharacter()) end
-    killAuraLoop()
-    pcall(detectGame)
-    pcall(armAutoRejoin)
-    pcall(autoClickLoop)
-    pcall(bladeBallParryLoop)
-    pcall(rapidFireLoop)
-    pcall(autoReloadLoop)
-    pcall(autoFarmLoop)
-    if S.radar then pcall(function() setRadarEnabled(true) end) end
-    if S.crosshair then pcall(function() setCrosshairEnabled(true) end) end
-    if setBgAnimEnabled then setBgAnimEnabled(S.bgAnim) end
-    updatePlayerList()
-    refreshAll()
-    if hadConfig then setStatus("DongHub v1.5.2 Private aktif. Config lama dimuat.") end
+    local hadConfig = H.loadConfig()
+    pcall(function() H.applyCollapsedStates() end)
+    if S.fly then H.setFly(true) end
+    if S.fullbright then H.setFullbright(true) end
+    if S.noFog then H.setNoFog(true) end
+    if S.hitbox then H.applyHitbox(true) end
+    H.applyCamFOV()
+    H.applySpeedJump()
+    pcall(H.applyTheme)
+    pcall(H.applyThemeMode)
+    pcall(H.applyFontSize)
+    pcall(H.applyGraphics)
+    pcall(H.applyVolume)
+    if S.lowPoly then H.applyLowPoly(true) end
+    if H.getCharacter() then H.setupAutoRespawn(H.getCharacter()) end
+    H.killAuraLoop()
+    pcall(H.detectGame)
+    pcall(H.armAutoRejoin)
+    pcall(H.autoClickLoop)
+    pcall(H.bladeBallParryLoop)
+    pcall(H.rapidFireLoop)
+    pcall(H.autoReloadLoop)
+    pcall(H.autoFarmLoop)
+    if S.radar then pcall(function() H.setRadarEnabled(true) end) end
+    if S.crosshair then pcall(function() H.setCrosshairEnabled(true) end) end
+    if H.setBgAnimEnabled then H.setBgAnimEnabled(S.bgAnim) end
+    H.updatePlayerList()
+    H.refreshAll()
+    if hadConfig then H.setStatus("DongHub v1.5.3 Private aktif. Config lama dimuat.") end
 end
 
-print("[DongHub] v1.5.2 Private by Tiiezhu aktif. Panel: tombol DH / keybind.")
+print("[DongHub] v1.5.3 Private by Tiiezhu aktif. Panel: tombol DH / keybind.")
