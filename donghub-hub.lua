@@ -1,4 +1,4 @@
--- DongHub Hub Loader v1.0 — by Tiiezhu
+-- DongHub Hub Loader v1.1 — by Tiiezhu
 -- Satu inti, modul berubah per map.
 --
 -- CARA KERJA:
@@ -8,6 +8,10 @@
 --    di repo yang sama. Map lain TIDAK dimuat, jadi panel tetap ringan.
 -- 3. Kalau modul map itu belum ada (404), dilewati diam-diam (pcall),
 --    inti DongHub tetap jalan normal.
+--
+-- v1.1: kalau inti GAGAL dimuat (HttpGet/loadstring error), tampilkan
+-- notifikasi + print error, jangan diam saja. Sebelum v1.1 kegagalan
+-- ditelan pcall tanpa pesan, jadi panel tidak muncul tanpa penjelasan.
 --
 -- CARA PAKAI (Delta): tempel 1 baris ini, Execute:
 -- loadstring(game:HttpGet("https://raw.githubusercontent.com/Tiiezhu/DongHub/main/donghub-hub.lua"))()
@@ -21,19 +25,48 @@
 
 local BASE = "https://raw.githubusercontent.com/Tiiezhu/DongHub/main/"
 
-local function loadUrl(url)
-    local ok, fn = pcall(function()
+local function notify(title, text)
+    pcall(function()
+        game:GetService("StarterGui"):SetCore("SendNotification", {
+            Title = title,
+            Text = text,
+            Duration = 5,
+        })
+    end)
+end
+
+local function loadUrl(url, silent)
+    local ok, fnOrErr = pcall(function()
         return loadstring(game:HttpGet(url))
     end)
-    if ok and fn then
-        pcall(fn)
-        return true
+    if not ok then
+        if not silent then
+            warn("[DongHub Hub] HttpGet/loadstring gagal: " .. tostring(fnOrErr))
+            notify("DongHub", "Gagal ambil file: " .. tostring(fnOrErr))
+        end
+        return false
     end
-    return false
+    if not fnOrErr then
+        if not silent then
+            warn("[DongHub Hub] loadstring gagal (syntax?): " .. url)
+            notify("DongHub", "Gagal parse file dari GitHub.")
+        end
+        return false
+    end
+    local runOk, runErr = pcall(fnOrErr)
+    if not runOk and not silent then
+        warn("[DongHub Hub] Error saat jalan: " .. tostring(runErr))
+        notify("DongHub", "Error saat jalan: " .. tostring(runErr))
+    end
+    return runOk
 end
 
 -- 1. Inti DongHub (wajib, selalu dimuat)
-loadUrl(BASE .. "donghub.lua")
+local coreOk = loadUrl(BASE .. "donghub.lua", false)
+if not coreOk then
+    notify("DongHub", "Inti gagal dimuat. Cek internet / Delta / whitelist.")
+    return
+end
 
 -- 2. Modul per map (hanya yang cocok dengan PlaceId saat ini)
 local MODULES = {
@@ -47,5 +80,5 @@ local MODULES = {
 
 local mod = MODULES[game.PlaceId]
 if mod then
-    loadUrl(BASE .. "modules/" .. mod .. ".lua")
+    loadUrl(BASE .. "modules/" .. mod .. ".lua", true)
 end
