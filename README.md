@@ -1,4 +1,4 @@
-# DongHub v1.5.3 Private — by Tiiezhu
+# DongHub v1.5.4 Private — by Tiiezhu
 
 Universal Roblox script (Luau) untuk Delta (Android). UI custom buatan
 sendiri, **tanpa library eksternal** (tanpa Rayfield), tanpa loadstring URL,
@@ -7,14 +7,62 @@ tanpa key system, tanpa Discord/webhook. Satu file, sepenuhnya offline.
 Nama "DongHub" diambil dari **Donghua Hub**. Branding DongHub tampil di
 judul panel, loading screen, dan watermark.
 
-File: `donghub.lua` — v1.5.3: **183.609 byte, 4.456 baris**, luaparse OK +
+File: `donghub.lua` — v1.5.4: **188.298 byte, 4.565 baris**, luaparse OK +
 checker register OK (lihat di bawah).
-Backup: `donghub-v1.5.2.lua` (180.741 byte, 4.425 baris, md5
-`a773d6e10a0e41898155ea7d80604c43`), `donghub-v1.5.1.lua` (179.656 byte,
-4.404 baris), `donghub-v1.5.lua` (177.774 byte, 4.356 baris),
+Backup: `donghub-v1.5.3.lua` (183.609 byte, 4.456 baris, md5
+`a4ee127c7b4fa098db99f17bf8be6ae5`), `donghub-v1.5.2.lua` (180.741 byte,
+4.425 baris, md5 `a773d6e10a0e41898155ea7d80604c43`), `donghub-v1.5.1.lua`
+(179.656 byte, 4.404 baris), `donghub-v1.5.lua` (177.774 byte, 4.356 baris),
 `donghub-v1.4.lua` (165.085 byte, 4.077 baris), `donghub-v1.3.lua`,
 `donghub-v1.2.lua`, `donghub-v1.1.lua`, `donghub-v1.0.lua`.
 Laporan audit: `AUDIT-v1.3.md`. Checker register: `check-registers.js`.
+
+## v1.5.4 Private — Perbaikan UI dari Tes Live Pertama (tanpa fitur baru, tanpa ubah fungsi)
+
+**Tes live pertama BERHASIL (2026-12-06 15:35 WIB, screenshot user,
+Brookhaven):** DongHub v1.5.3 muncul dan jalan di Delta — splash
+merah/biru + progress emas + "Memuat DongHub... (Video 2: pasangan api &
+es)", tombol DH, watermark "DongHub v1.5.3 Private -- by Tiiezhu", panel
+terbuka (header merah, kotak cari, sidebar 8 tab, konten Aimbot: Aim
+Smoothing 0.35, FOV 120, Max Jarak 500, [OFF] Aimbot, [ON] Lingkaran FOV,
+Bentuk FOV: Lingkaran, [OFF] No Recoil). 3 keluhan user dari tes itu:
+
+1. **Sidebar tidak bisa di-scroll (BUG TERKONFIRMASI):** sidebar Frame
+   biasa 140x304, 8 tombol tab @36px + padding 4 + padding atas 8 =
+   324px > 304px — tab Settings terpotong ~20px. **Perbaikan:** sidebar
+   jadi `ScrollingFrame` (ukuran/posisi/warna sama, `AutomaticCanvasSize`
+   Y, scrollbar 4px emas). Tombol tab dan `showTab` tidak berubah.
+2. **Isi grup terlalu padat dan kaku:** tiap grup berisi kontrol langsung
+   secara datar (contoh: Kill Aura & Auto 18 kontrol). **Perbaikan:**
+   `H.addSubGroup(parentContainer, subName)` — sub-grup bersarang di dalam
+   grup, header 26px giok gelap + teks emas, bisa dilipat (▾/▸) seperti
+   grup biasa, status lipat di `S.collapsed` kunci "Grup/Sub" (misal
+   "Aimbot/FOV & Jarak"), diterapkan ulang oleh `applyCollapsedStates`
+   setelah config dimuat. `REG_CTX` TIDAK disentuh — pencarian tetap
+   memakai grup induk, hasil cari tetap lompat ke tab + grup yang benar.
+   6 grup terbesar dipecah jadi 19 sub-grup (78 kontrol):
+   - Aimbot (9) → FOV & Jarak (5), Target (3), Tembakan (1)
+   - Kill Aura & Auto (18) → Hitbox (3), Kill Aura (4), Auto (6), Catatan (5)
+   - ESP Pemain (11) → Tampilan (4), Info & Arah (5), Catatan (2)
+   - Kecepatan (14) → Lari (5), Lompat (7), Aksi (2)
+   - Anti-Deteksi (Stealth) (14) → Peringatan (5), Stealth (3), Darurat (6)
+   - Tampilan & Animasi (12) → Panel (4), Grafik & Performa (4), Animasi (4)
+   Logika kontrol TIDAK diubah — hanya parent `gN` jadi `sg` (satu local
+   `sg` dipakai ulang per blok tab, 1 register). Grup lain tetap datar.
+3. **Terasa kaku:** padding antar kontrol di container grup 6→8, padding
+   konten tab 6→8, jarak bawah tiap sub-grup 8px. Ukuran panel 560x380,
+   tombol min 34px, durasi animasi TIDAK berubah.
+
+**Jumlah kontrol IDENTIK v1.5.3 (dihitung dari file, sebelum vs sesudah):**
+toggle 67, slider 19, cycle 16, tombol 27, label 64 = **188 kontrol**,
+31 grup. Tidak ada fitur dihapus/ditambah.
+
+**Verifikasi:** luaparse PARSE OK; `check-registers.js` → total 249 local
+main chunk (0 local function), peak live **162** (baris 4329), TIDAK ADA
+baris >200 (target <190); `check-all-functions.js` → semua function <190;
+`verify-no-bare.js` → 142 nama di H, 0 referensi telanjang; semua bagian
+yang diubah dibaca kembali (sidebar, addSubGroup, applyCollapsedStates,
+ke-6 grup yang dipecah).
 
 ## v1.5.3 Private — Perbaikan Gagal Load di Delta (tanpa fitur baru, tanpa ubah fungsi)
 

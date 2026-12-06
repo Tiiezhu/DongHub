@@ -1,5 +1,5 @@
 -- ============================================================
---  DongHub v1.5.3 Private -- by Tiiezhu
+--  DongHub v1.5.4 Private -- by Tiiezhu
 --  (dari Donghua Hub)
 --  Universal Roblox Script -- Delta (Android) -- Luau
 --  UI custom buatan sendiri, TANPA library eksternal
@@ -56,6 +56,17 @@
 --  Settings baru "Deteksi Game"), label di Teleport/Pemain +
 --  tombol Hapus Riwayat di Teleport/Riwayat, grup Keamanan
 --  (Player) yang kosong dihapus, nasihatnya pindah ke Info.
+--
+--  v1.5.4 PRIVATE (perbaikan UI dari tes live pertama, TANPA fitur baru):
+--  (1) Sidebar jadi ScrollingFrame — 8 tombol tab @36px + padding =
+--  324px > CONTENT_H 304px, tab Settings terpotong ~20px di Frame biasa.
+--  (2) Sub-grup bersarang (H.addSubGroup) di 6 grup terbesar: Aimbot,
+--  Kill Aura & Auto, ESP Pemain, Kecepatan, Anti-Deteksi, Tampilan &
+--  Animasi — header 26px giok gelap, bisa dilipat, status di
+--  S.collapsed kunci "Grup/Sub", pencarian tetap grup induk.
+--  (3) Layout lebih longgar: padding kontrol grup 6->8, padding konten
+--  tab 6->8, jarak bawah tiap sub-grup 8px. Panel 560x380, tombol min
+--  34px, animasi, whitelist tidak berubah. Jumlah kontrol tetap 188.
 --
 --  v1.5.3 PRIVATE (perbaikan gagal load di Delta, TANPA fitur baru):
 --  Delta menolak compile v1.5.2: "Out of local registers when trying
@@ -2411,7 +2422,7 @@ watermark.Size = UDim2.new(0, 330, 0, 24)
 watermark.Position = UDim2.new(1, -340, 0, 8)
 watermark.BackgroundColor3 = C.PANEL
 watermark.BackgroundTransparency = 0.25
-watermark.Text = "DongHub v1.5.3 Private -- by Tiiezhu"
+watermark.Text = "DongHub v1.5.4 Private -- by Tiiezhu"
 watermark.TextColor3 = C.GOLD
 watermark.TextSize = 13
 watermark.Font = Enum.Font.SourceSansBold
@@ -2596,7 +2607,7 @@ local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, -110, 0, HEADER_H)
 title.Position = UDim2.new(0, 14, 0, 0)
 title.BackgroundTransparency = 1
-title.Text = "DongHub  v1.5.3 Private  --  by Tiiezhu"
+title.Text = "DongHub  v1.5.4 Private  --  by Tiiezhu"
 title.TextColor3 = C.GOLD2
 title.TextSize = 18
 title.Font = Enum.Font.SourceSansBold
@@ -2638,13 +2649,20 @@ panicBtn.Font = Enum.Font.SourceSansBold
 panicBtn.Parent = header
 do local c = Instance.new("UICorner") c.CornerRadius = UDim.new(0, 6) c.Parent = panicBtn end
 
--- ---------- sidebar 140 x 338 ----------
-local sidebar = Instance.new("Frame")
+-- ---------- sidebar 140 x 338 (v1.5.4: ScrollingFrame, bisa di-scroll) ----------
+-- 8 tombol tab @36px + padding = 324px > CONTENT_H 304px, jadi tab
+-- Settings terpotong ~20px di Frame biasa. ScrollingFrame dengan
+-- AutomaticCanvasSize Y memperbaikinya; ukuran/posisi/warna sama.
+local sidebar = Instance.new("ScrollingFrame")
 sidebar.Name = "Sidebar"
 sidebar.Size = UDim2.new(0, SIDEBAR_W, 0, CONTENT_H)
 sidebar.Position = UDim2.new(0, 0, 0, HEADER_H + SEARCH_H)
 sidebar.BackgroundColor3 = C.PANEL
 sidebar.BorderSizePixel = 0
+sidebar.ScrollBarThickness = 4
+sidebar.ScrollBarImageColor3 = C.GOLD
+sidebar.CanvasSize = UDim2.new(0, 0, 0, 0)
+sidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
 sidebar.Parent = frame
 
 local sideLayout = Instance.new("UIListLayout")
@@ -2691,7 +2709,7 @@ for _, tabName in ipairs(TABS) do
     sc.Visible = false
     sc.Parent = frame
     local lay = Instance.new("UIListLayout")
-    lay.Padding = UDim.new(0, 6)
+    lay.Padding = UDim.new(0, 8) -- v1.5.4: lebih longgar (dulu 6)
     lay.Parent = sc
     local pad = Instance.new("UIPadding")
     pad.PaddingTop = UDim.new(0, 8)
@@ -3211,7 +3229,7 @@ function H.addGroup(tabFrame, tabName, groupName)
     container.BackgroundTransparency = 1
     container.Parent = tabFrame
     local lay = Instance.new("UIListLayout")
-    lay.Padding = UDim.new(0, 6)
+    lay.Padding = UDim.new(0, 8) -- v1.5.4: lebih longgar (dulu 6)
     lay.Parent = container
     local collapsed = false
     if S.collapsed and S.collapsed[groupName] then collapsed = true end
@@ -3229,6 +3247,52 @@ function H.addGroup(tabFrame, tabName, groupName)
     return container
 end
 
+-- ---------- v1.5.4: sub-grup bersarang di dalam grup ----------
+-- Header lebih kecil (26px, giok gelap, teks emas), bisa dilipat seperti
+-- grup biasa. Status lipat disimpan di S.collapsed dengan kunci
+-- "Grup/Sub" (misal "Aimbot/FOV & Jarak"). REG_CTX TIDAK disentuh di
+-- sini — pencarian tetap memakai grup induk, jadi hasil cari tetap
+-- lompat ke tab + grup yang benar.
+local SubGroupWidgets = {} -- [key "Grup/Sub"] = {container=, header=, sub=}
+function H.addSubGroup(parentContainer, subName)
+    local groupName = string.sub(parentContainer.Name or "", 7) -- "Group_Aimbot" -> "Aimbot"
+    local key = groupName .. "/" .. subName
+    local headerBtn = Instance.new("TextButton")
+    headerBtn.Size = UDim2.new(1, -8, 0, 26)
+    headerBtn.BackgroundColor3 = Color3.fromRGB(18, 45, 40) -- giok gelap
+    headerBtn.TextColor3 = C.GOLD2
+    headerBtn.Text = subName .. "   ▾"
+    headerBtn.TextSize = 13
+    headerBtn.Font = Enum.Font.SourceSansBold
+    headerBtn.Parent = parentContainer
+    H.corner6(headerBtn)
+    local container = Instance.new("Frame")
+    container.Name = "Sub_" .. subName
+    container.Size = UDim2.new(1, 0, 0, 0)
+    container.AutomaticSize = Enum.AutomaticSize.Y
+    container.BackgroundTransparency = 1
+    container.Parent = parentContainer
+    local lay = Instance.new("UIListLayout")
+    lay.Padding = UDim.new(0, 8)
+    lay.Parent = container
+    local pad = Instance.new("UIPadding")
+    pad.PaddingBottom = UDim.new(0, 8) -- jarak bawah tiap sub-grup
+    pad.Parent = container
+    local collapsed = false
+    if S.collapsed and S.collapsed[key] then collapsed = true end
+    container.Visible = not collapsed
+    headerBtn.Text = subName .. "   " .. (collapsed and "▸" or "▾")
+    headerBtn.MouseButton1Click:Connect(function()
+        local now = not (S.collapsed[key] or false)
+        S.collapsed[key] = now
+        container.Visible = not now
+        headerBtn.Text = subName .. "   " .. (now and "▸" or "▾")
+        pcall(H.saveConfig)
+    end)
+    SubGroupWidgets[key] = { container = container, header = headerBtn, sub = subName }
+    return container
+end
+
 -- Terapkan status lipat dari config (dipanggil init setelah loadConfig,
 -- karena grup dibangun sebelum config dimuat)
 function H.applyCollapsedStates()
@@ -3237,6 +3301,14 @@ function H.applyCollapsedStates()
         pcall(function()
             w.container.Visible = not collapsed
             w.header.Text = "— " .. name .. " —   " .. (collapsed and "▸" or "▾")
+        end)
+    end
+    -- v1.5.4: sub-grup (kunci "Grup/Sub", format header beda dengan grup)
+    for key, w in pairs(SubGroupWidgets) do
+        local collapsed = S.collapsed and S.collapsed[key] or false
+        pcall(function()
+            w.container.Visible = not collapsed
+            w.header.Text = w.sub .. "   " .. (collapsed and "▸" or "▾")
         end)
     end
 end
@@ -3459,7 +3531,7 @@ local subLabel = Instance.new("TextLabel")
 subLabel.Size = UDim2.new(1, 0, 0, 28)
 subLabel.Position = UDim2.new(0, 0, 0, 182)
 subLabel.BackgroundTransparency = 1
-subLabel.Text = "v1.5.3 Private -- by Tiiezhu"
+subLabel.Text = "v1.5.4 Private -- by Tiiezhu"
 subLabel.TextColor3 = C.RED2
 subLabel.TextSize = 16
 subLabel.Font = Enum.Font.SourceSansBold
@@ -3542,24 +3614,30 @@ local AUDIT = contentFrames["Audit"]
 
 -- ---------- Combat ----------
 do -- v1.5.3: local temporer blok ini bebas setelah selesai (batas 200 register Luau)
+local sg -- v1.5.4: dipakai ulang untuk sub-grup (1 register per blok tab)
 local g1 = H.addGroup(COMBAT, "Combat", "Aimbot")
-H.addToggle(g1, "Aimbot (kunci target)", function() return S.aimbot end, function(v) S.aimbot = v end, nil, "aimbot aim kunci target lock")
-H.addSlider(g1, "Aim Smoothing", 0.05, 1, 0.05,
+sg = H.addSubGroup(g1, "FOV & Jarak")
+H.addSlider(sg, "Aim Smoothing", 0.05, 1, 0.05,
     function() return S.aimSmooth end,
     function(v) S.aimSmooth = v end,
     function(v) return string.format("%.2f", v) end, "aim smoothing halus manusiawi")
-H.addSlider(g1, "FOV Aim", 40, 400, 20,
+H.addSlider(sg, "FOV Aim", 40, 400, 20,
     function() return S.fovSize end, function(v) S.fovSize = v end, nil, "fov aim lingkaran")
-H.addToggle(g1, "Tampilkan Lingkaran FOV", function() return S.fovVisible end, function(v) S.fovVisible = v end, nil, "fov lingkaran tampil")
-H.addCycle(g1, "Bentuk FOV Aimbot", FOV_SHAPES,
+H.addToggle(sg, "Tampilkan Lingkaran FOV", function() return S.fovVisible end, function(v) S.fovVisible = v end, nil, "fov lingkaran tampil")
+H.addCycle(sg, "Bentuk FOV Aimbot", FOV_SHAPES,
     function() return S.fovShape end, function(v) S.fovShape = v end, "fov bentuk lingkaran kotak shape aim")
-H.addToggle(g1, "No Recoil / No Spread", function() return S.noRecoil end, function(v) S.noRecoil = v end, nil, "no recoil spread tembakan lurus recoil")
-H.addCycle(g1, "Prioritas Target", PRIORITIES,
-    function() return S.aimPriority end, function(v) S.aimPriority = v end, "prioritas target crosshair hp jarak")
-H.addCycle(g1, "Bagian Target Aimbot", AIM_PARTS,
-    function() return S.aimPart end, function(v) S.aimPart = v end, "aim part kepala dada badan head torso random acak")
-H.addSlider(g1, "Max Jarak Aim", 50, 1000, 50,
+H.addSlider(sg, "Max Jarak Aim", 50, 1000, 50,
     function() return S.aimMaxDist end, function(v) S.aimMaxDist = v end, nil, "aim jarak maksimal max distance")
+
+sg = H.addSubGroup(g1, "Target")
+H.addToggle(sg, "Aimbot (kunci target)", function() return S.aimbot end, function(v) S.aimbot = v end, nil, "aimbot aim kunci target lock")
+H.addCycle(sg, "Prioritas Target", PRIORITIES,
+    function() return S.aimPriority end, function(v) S.aimPriority = v end, "prioritas target crosshair hp jarak")
+H.addCycle(sg, "Bagian Target Aimbot", AIM_PARTS,
+    function() return S.aimPart end, function(v) S.aimPart = v end, "aim part kepala dada badan head torso random acak")
+
+sg = H.addSubGroup(g1, "Tembakan")
+H.addToggle(sg, "No Recoil / No Spread", function() return S.noRecoil end, function(v) S.noRecoil = v end, nil, "no recoil spread tembakan lurus recoil")
 
 local g2 = H.addGroup(COMBAT, "Combat", "Silent Aim")
 H.addToggle(g2, "Silent Aim (prediksi gerakan)", function() return S.silentAim end, function(v) S.silentAim = v end, nil, "silent aim prediksi tembak diam")
@@ -3567,33 +3645,40 @@ H.addLabel(g2, "Silent Aim mengarahkan tembakan", C.MUTED)
 H.addLabel(g2, "game yang memakai mouse-ray.", C.MUTED)
 
 local g3 = H.addGroup(COMBAT, "Combat", "Kill Aura & Auto")
-H.addToggle(g3, "Hitbox Expander", function() return S.hitbox end, function(v) S.hitbox = v end,
+sg = H.addSubGroup(g3, "Hitbox")
+H.addToggle(sg, "Hitbox Expander", function() return S.hitbox end, function(v) S.hitbox = v end,
     function() H.applyHitbox(S.hitbox) end, "hitbox expander besar kepala")
-H.addSlider(g3, "Ukuran Hitbox", 2, 10, 1,
+H.addSlider(sg, "Ukuran Hitbox", 2, 10, 1,
     function() return S.hitboxSize end,
     function(v)
         S.hitboxSize = v
         if S.hitbox then H.applyHitbox(true) end
     end, nil, "hitbox ukuran size")
-H.addToggle(g3, "Triggerbot (klik otomatis)", function() return S.triggerbot end, function(v) S.triggerbot = v end, nil, "triggerbot klik otomatis auto fire")
-H.addToggle(g3, "Kill Aura (sentuhan, game tertentu)", function() return S.killAura end, function(v) S.killAura = v end, nil, "kill aura sentuhan dekat")
-H.addSlider(g3, "Jarak Kill Aura", 5, 30, 1,
+H.addToggle(sg, "Hitbox Visualizer", function() return S.hitboxViz end, function(v) S.hitboxViz = v end, nil, "hitbox visualizer kotak target aimbot")
+
+sg = H.addSubGroup(g3, "Kill Aura")
+H.addToggle(sg, "Kill Aura (sentuhan, game tertentu)", function() return S.killAura end, function(v) S.killAura = v end, nil, "kill aura sentuhan dekat")
+H.addSlider(sg, "Jarak Kill Aura", 5, 30, 1,
     function() return S.auraRange end, function(v) S.auraRange = v end, nil, "kill aura jarak range")
-H.addToggle(g3, "Auto Clicker / Auto Fire", function() return S.autoClick end, function(v) S.autoClick = v end, nil, "auto clicker click otomatis cps fire")
-H.addSlider(g3, "Kecepatan Klik (CPS)", 1, 20, 1,
-    function() return S.autoCPS end, function(v) S.autoCPS = v end, nil, "cps klik per detik click speed")
-H.addToggle(g3, "Auto Parry (Blade Ball)", function() return S.bladeParry end, function(v) S.bladeParry = v end, nil, "auto parry blade ball bola")
-H.addCycle(g3, "Filter Kill Aura", AURA_FILTERS,
+H.addCycle(sg, "Filter Kill Aura", AURA_FILTERS,
     function() return S.auraFilter end, function(v) S.auraFilter = v end, "kill aura filter musuh npc semua")
-H.addToggle(g3, "Lingkaran Kill Aura Terlihat", function() return S.auraCircle end, function(v) S.auraCircle = v end, nil, "kill aura lingkaran terlihat range")
-H.addToggle(g3, "Hitbox Visualizer", function() return S.hitboxViz end, function(v) S.hitboxViz = v end, nil, "hitbox visualizer kotak target aimbot")
-H.addToggle(g3, "Rapid Fire", function() return S.rapidFire end, function(v) S.rapidFire = v end, nil, "rapid fire tembak cepat fire rate")
-H.addToggle(g3, "Auto Reload", function() return S.autoReload end, function(v) S.autoReload = v end, nil, "auto reload isi ulang peluru ammo otomatis")
-H.addLabel(g3, "Catatan: Kill Aura hanya di game", C.MUTED)
-H.addLabel(g3, "yang damage-nya dari sentuhan.", C.MUTED)
-H.addLabel(g3, "Auto Parry hanya di Blade Ball;", C.MUTED)
-H.addLabel(g3, "kalau tidak jalan, nama bola", C.MUTED)
-H.addLabel(g3, "di game itu beda (best-effort).", C.MUTED)
+H.addToggle(sg, "Lingkaran Kill Aura Terlihat", function() return S.auraCircle end, function(v) S.auraCircle = v end, nil, "kill aura lingkaran terlihat range")
+
+sg = H.addSubGroup(g3, "Auto")
+H.addToggle(sg, "Triggerbot (klik otomatis)", function() return S.triggerbot end, function(v) S.triggerbot = v end, nil, "triggerbot klik otomatis auto fire")
+H.addToggle(sg, "Auto Clicker / Auto Fire", function() return S.autoClick end, function(v) S.autoClick = v end, nil, "auto clicker click otomatis cps fire")
+H.addSlider(sg, "Kecepatan Klik (CPS)", 1, 20, 1,
+    function() return S.autoCPS end, function(v) S.autoCPS = v end, nil, "cps klik per detik click speed")
+H.addToggle(sg, "Auto Parry (Blade Ball)", function() return S.bladeParry end, function(v) S.bladeParry = v end, nil, "auto parry blade ball bola")
+H.addToggle(sg, "Rapid Fire", function() return S.rapidFire end, function(v) S.rapidFire = v end, nil, "rapid fire tembak cepat fire rate")
+H.addToggle(sg, "Auto Reload", function() return S.autoReload end, function(v) S.autoReload = v end, nil, "auto reload isi ulang peluru ammo otomatis")
+
+sg = H.addSubGroup(g3, "Catatan")
+H.addLabel(sg, "Catatan: Kill Aura hanya di game", C.MUTED)
+H.addLabel(sg, "yang damage-nya dari sentuhan.", C.MUTED)
+H.addLabel(sg, "Auto Parry hanya di Blade Ball;", C.MUTED)
+H.addLabel(sg, "kalau tidak jalan, nama bola", C.MUTED)
+H.addLabel(sg, "di game itu beda (best-effort).", C.MUTED)
 
 local g4 = H.addGroup(COMBAT, "Combat", "Crosshair")
 H.addToggle(g4, "Crosshair Custom (tengah layar)", function() return S.crosshair end, function(v) S.crosshair = v end,
@@ -3605,18 +3690,24 @@ H.addToggle(g4, "Hitmarker (tanda X saat kena)", function() return S.hitmarker e
 end -- Combat
 -- ---------- ESP ----------
 do -- v1.5.3: local temporer blok ini bebas setelah selesai (batas 200 register Luau)
+local sg -- v1.5.4: dipakai ulang untuk sub-grup (1 register per blok tab)
 local g5 = H.addGroup(ESP, "ESP", "ESP Pemain")
-H.addToggle(g5, "Box ESP", function() return S.espBox end, function(v) S.espBox = v end, nil, "esp box kotak pemain")
-H.addToggle(g5, "Skeleton ESP (emas)", function() return S.espSkeleton end, function(v) S.espSkeleton = v end, nil, "esp skeleton tulang emas")
-H.addToggle(g5, "Nama Pemain", function() return S.espName end, function(v) S.espName = v end, nil, "esp nama name pemain")
-H.addToggle(g5, "Health Bar", function() return S.espHealth end, function(v) S.espHealth = v end, nil, "esp health bar darah hp")
-H.addToggle(g5, "Jarak (meter)", function() return S.espDistance end, function(v) S.espDistance = v end, nil, "esp jarak distance meter")
-H.addToggle(g5, "Tracer (garis dari bawah)", function() return S.espTracer end, function(v) S.espTracer = v end, nil, "esp tracer garis line")
-H.addToggle(g5, "Chams / Highlight", function() return S.espChams end, function(v) S.espChams = v end, nil, "esp chams highlight glow")
-H.addToggle(g5, "Panah Off-Screen", function() return S.espArrow end, function(v) S.espArrow = v end, nil, "esp panah offscreen arrow luar layar")
-H.addToggle(g5, "Team Check (abaikan teman)", function() return S.espTeamCheck end, function(v) S.espTeamCheck = v end, nil, "esp team check teman tim")
-H.addLabel(g5, "Warna: musuh merah, teman giok,", C.MUTED)
-H.addLabel(g5, "skeleton & FOV emas DongHub.", C.MUTED)
+sg = H.addSubGroup(g5, "Tampilan")
+H.addToggle(sg, "Box ESP", function() return S.espBox end, function(v) S.espBox = v end, nil, "esp box kotak pemain")
+H.addToggle(sg, "Skeleton ESP (emas)", function() return S.espSkeleton end, function(v) S.espSkeleton = v end, nil, "esp skeleton tulang emas")
+H.addToggle(sg, "Nama Pemain", function() return S.espName end, function(v) S.espName = v end, nil, "esp nama name pemain")
+H.addToggle(sg, "Health Bar", function() return S.espHealth end, function(v) S.espHealth = v end, nil, "esp health bar darah hp")
+
+sg = H.addSubGroup(g5, "Info & Arah")
+H.addToggle(sg, "Jarak (meter)", function() return S.espDistance end, function(v) S.espDistance = v end, nil, "esp jarak distance meter")
+H.addToggle(sg, "Tracer (garis dari bawah)", function() return S.espTracer end, function(v) S.espTracer = v end, nil, "esp tracer garis line")
+H.addToggle(sg, "Chams / Highlight", function() return S.espChams end, function(v) S.espChams = v end, nil, "esp chams highlight glow")
+H.addToggle(sg, "Panah Off-Screen", function() return S.espArrow end, function(v) S.espArrow = v end, nil, "esp panah offscreen arrow luar layar")
+H.addToggle(sg, "Team Check (abaikan teman)", function() return S.espTeamCheck end, function(v) S.espTeamCheck = v end, nil, "esp team check teman tim")
+
+sg = H.addSubGroup(g5, "Catatan")
+H.addLabel(sg, "Warna: musuh merah, teman giok,", C.MUTED)
+H.addLabel(sg, "skeleton & FOV emas DongHub.", C.MUTED)
 
 local g6 = H.addGroup(ESP, "ESP", "ESP Item & Dunia")
 H.addToggle(g6, "ESP Item (buah / koin / gem)", function() return S.espItem end, function(v) S.espItem = v end,
@@ -3652,32 +3743,42 @@ H.addToggle(g8, "Walk on Water + Swim Speed", function() return S.walkWater end,
 H.addSlider(g8, "Swim Speed", 16, 100, 4,
     function() return S.swimSpeed end, function(v) S.swimSpeed = v end, nil, "swim speed berenang cepat air")
 
+local sg -- v1.5.4: dipakai ulang untuk sub-grup (1 register per blok tab)
 local g9 = H.addGroup(MOVE, "Movement", "Kecepatan")
-H.addToggle(g9, "Speed Hack", function() return S.speedOn end, function(v) S.speedOn = v end,
+sg = H.addSubGroup(g9, "Lari")
+H.addToggle(sg, "Speed Hack", function() return S.speedOn end, function(v) S.speedOn = v end,
     function() H.applySpeedJump() end, "speed hack cepat lari walkspeed")
-H.addSlider(g9, "WalkSpeed", 16, 200, 4,
+H.addSlider(sg, "WalkSpeed", 16, 200, 4,
     function() return S.walkSpeed end,
     function(v)
         S.walkSpeed = v
         H.applySpeedJump()
     end, nil, "walkspeed lari cepat speed")
-H.addToggle(g9, "Jump Power", function() return S.jumpOn end, function(v) S.jumpOn = v end,
+H.addCycle(sg, "Speed Preset", SPEED_PRESETS,
+    function() return S.speedPreset end,
+    function(v) S.speedPreset = v S.walkSpeed = SPEED_VALUES[v] S.speedOn = true H.applySpeedJump() pcall(H.refreshAll) end, "speed preset jalan lari super cepat")
+H.addToggle(sg, "Auto Sprint", function() return S.autoSprint end, function(v) S.autoSprint = v end, nil, "auto sprint lari otomatis")
+H.addToggle(sg, "Stamina Mode", function() return S.staminaMode end, function(v) S.staminaMode = v end, nil, "stamina mode lari terus capek energy")
+
+sg = H.addSubGroup(g9, "Lompat")
+H.addToggle(sg, "Jump Power", function() return S.jumpOn end, function(v) S.jumpOn = v end,
     function() H.applySpeedJump() end, "jump power lompat tinggi")
-H.addSlider(g9, "JumpPower", 50, 300, 10,
+H.addSlider(sg, "JumpPower", 50, 300, 10,
     function() return S.jumpPower end,
     function(v)
         S.jumpPower = v
         H.applySpeedJump()
     end, nil, "jumppower lompat jump")
-H.addToggle(g9, "Infinite Jump", function() return S.infJump end, function(v) S.infJump = v end, nil, "infinite jump lompat terus")
-H.addToggle(g9, "Bhop (lompat otomatis)", function() return S.bhop end, function(v) S.bhop = v end, nil, "bhop bunny hop lompat otomatis")
-H.addCycle(g9, "Speed Preset", SPEED_PRESETS,
-    function() return S.speedPreset end,
-    function(v) S.speedPreset = v S.walkSpeed = SPEED_VALUES[v] S.speedOn = true H.applySpeedJump() pcall(H.refreshAll) end, "speed preset jalan lari super cepat")
-H.addCycle(g9, "Jump Preset", JUMP_PRESETS,
+H.addToggle(sg, "Infinite Jump", function() return S.infJump end, function(v) S.infJump = v end, nil, "infinite jump lompat terus")
+H.addToggle(sg, "Bhop (lompat otomatis)", function() return S.bhop end, function(v) S.bhop = v end, nil, "bhop bunny hop lompat otomatis")
+H.addCycle(sg, "Jump Preset", JUMP_PRESETS,
     function() return S.jumpPreset end,
     function(v) S.jumpPreset = v S.jumpPower = JUMP_VALUES[v] S.jumpOn = true H.applySpeedJump() pcall(H.refreshAll) end, "jump preset normal tinggi super lompat")
-H.addButton(g9, "Reset WalkSpeed / JumpPower", function()
+H.addToggle(sg, "Auto Jump", function() return S.autoJump end, function(v) S.autoJump = v end, nil, "auto jump lompat otomatis")
+H.addToggle(sg, "Anti Ragdoll", function() return S.antiRagdoll end, function(v) S.antiRagdoll = v end, nil, "anti ragdoll jatuh tergeletak ledakan")
+
+sg = H.addSubGroup(g9, "Aksi")
+H.addButton(sg, "Reset WalkSpeed / JumpPower", function()
     S.walkSpeed = 16
     S.jumpPower = 50
     S.speedOn = false
@@ -3686,11 +3787,7 @@ H.addButton(g9, "Reset WalkSpeed / JumpPower", function()
     H.refreshAll()
     H.setStatus("WalkSpeed & JumpPower direset ke normal.")
 end, nil, "reset walkspeed jumppower normal")
-H.addToggle(g9, "Auto Sprint", function() return S.autoSprint end, function(v) S.autoSprint = v end, nil, "auto sprint lari otomatis")
-H.addToggle(g9, "Auto Jump", function() return S.autoJump end, function(v) S.autoJump = v end, nil, "auto jump lompat otomatis")
-H.addButton(g9, "Dash / Blink (cooldown 2 dtk)", function() H.doDash() end, nil, "dash blink lompat cepat depan")
-H.addToggle(g9, "Stamina Mode", function() return S.staminaMode end, function(v) S.staminaMode = v end, nil, "stamina mode lari terus capek energy")
-H.addToggle(g9, "Anti Ragdoll", function() return S.antiRagdoll end, function(v) S.antiRagdoll = v end, nil, "anti ragdoll jatuh tergeletak ledakan")
+H.addButton(sg, "Dash / Blink (cooldown 2 dtk)", function() H.doDash() end, nil, "dash blink lompat cepat depan")
 
 local g10 = H.addGroup(MOVE, "Movement", "Anti-Jatuh")
 H.addToggle(g10, "NoClip (tembus dinding)", function() return S.noclip end, function(v) S.noclip = v end, nil, "noclip tembus dinding wall")
@@ -3728,26 +3825,32 @@ H.addLabel(g12b, "Best-effort: hanya item yang", C.MUTED)
 H.addLabel(g12b, "bisa disentuh client. Koin", C.MUTED)
 H.addLabel(g12b, "server-side tidak bisa.", C.MUTED)
 
+local sg -- v1.5.4: dipakai ulang untuk sub-grup (1 register per blok tab)
 local g14 = H.addGroup(PLAYER, "Player", "Anti-Deteksi (Stealth)")
-H.addLabel(g14, "Stealth MENGURANGI risiko,", C.GOLD)
-H.addLabel(g14, "bukan anti-ban 100%. Tidak ada", C.GOLD)
-H.addLabel(g14, "bypass permanen. Byfron = Delta.", C.GOLD)
-H.addLabel(g14, "Jangan Fly/Speed/Teleport besar", C.MUTED)
-H.addLabel(g14, "di map dengan anti-cheat ketat.", C.MUTED)
-H.addToggle(g14, "Stealth Mode (mode aman)", function() return S.stealth end, function(v) S.stealth = v end,
+sg = H.addSubGroup(g14, "Peringatan")
+H.addLabel(sg, "Stealth MENGURANGI risiko,", C.GOLD)
+H.addLabel(sg, "bukan anti-ban 100%. Tidak ada", C.GOLD)
+H.addLabel(sg, "bypass permanen. Byfron = Delta.", C.GOLD)
+H.addLabel(sg, "Jangan Fly/Speed/Teleport besar", C.MUTED)
+H.addLabel(sg, "di map dengan anti-cheat ketat.", C.MUTED)
+
+sg = H.addSubGroup(g14, "Stealth")
+H.addToggle(sg, "Stealth Mode (mode aman)", function() return S.stealth end, function(v) S.stealth = v end,
     function() H.setStealth(S.stealth) end, "stealth mode aman anti deteksi sembunyi")
-H.addToggle(g14, "Gerakan Manusiawi", function() return S.humanMove end, function(v) S.humanMove = v end, nil, "gerakan manusiawi human jalan bertahap natural")
-H.addToggle(g14, "Sembunyikan Watermark", function() return S.hideWatermark end, function(v) S.hideWatermark = v end, nil, "sembunyikan watermark hide")
-H.addButton(g14, "PANIC! Matikan Semua Cheat", function()
+H.addToggle(sg, "Gerakan Manusiawi", function() return S.humanMove end, function(v) S.humanMove = v end, nil, "gerakan manusiawi human jalan bertahap natural")
+H.addToggle(sg, "Sembunyikan Watermark", function() return S.hideWatermark end, function(v) S.hideWatermark = v end, nil, "sembunyikan watermark hide")
+
+sg = H.addSubGroup(g14, "Darurat")
+H.addButton(sg, "PANIC! Matikan Semua Cheat", function()
     if H.panicMode then H.panicMode() end
     H.closePanel()
     H.setStatus("PANIC: semua cheat MATI. Buka lagi via tombol DH.")
 end, Color3.fromRGB(180, 20, 20), "panic darurat matikan semua off emergency")
-H.addLabel(g14, "Panic: sembunyikan panel + mati-", C.MUTED)
-H.addLabel(g14, "kan semua cheat + kembalikan", C.MUTED)
-H.addLabel(g14, "setting ke normal (1 ketuk).", C.MUTED)
-H.addLabel(g14, "Tombol darurat (!) juga ada di", C.MUTED)
-H.addLabel(g14, "header panel, sebelah tombol X.", C.MUTED)
+H.addLabel(sg, "Panic: sembunyikan panel + mati-", C.MUTED)
+H.addLabel(sg, "kan semua cheat + kembalikan", C.MUTED)
+H.addLabel(sg, "setting ke normal (1 ketuk).", C.MUTED)
+H.addLabel(sg, "Tombol darurat (!) juga ada di", C.MUTED)
+H.addLabel(sg, "header panel, sebelah tombol X.", C.MUTED)
 
 end -- Player
 -- ---------- Teleport ----------
@@ -4159,7 +4262,7 @@ end
 function H.auditCopyReport()
     local data = auditCache and auditCache.data or nil
     local report = {}
-    table.insert(report, "DongHub v1.5.3 Private — Laporan Audit Map Guard")
+    table.insert(report, "DongHub v1.5.4 Private — Laporan Audit Map Guard")
     table.insert(report, "Game: " .. tostring(game.PlaceId) .. " | JobId: " .. tostring(game.JobId):sub(1, 8))
     table.insert(report, "Total Script: " .. tostring(auditSummary.scripts))
     table.insert(report, "Total Remote: " .. tostring(auditSummary.remotes))
@@ -4251,22 +4354,23 @@ H.addLabel(g29, "developer map-nya.", C.MUTED)
 end -- Audit
 -- ---------- Settings ----------
 do -- v1.5.3: local temporer blok ini bebas setelah selesai (batas 200 register Luau)
+local sg -- v1.5.4: dipakai ulang untuk sub-grup (1 register per blok tab)
 local g21 = H.addGroup(SETTING, "Settings", "Tampilan & Animasi")
-H.addToggle(g21, "Watermark DongHub (pojok kanan)", function() return S.watermark end, function(v) S.watermark = v end, nil, "watermark tampil logo")
-H.addToggle(g21, "Animasi Background (huruf jatuh)", function() return S.bgAnim end, function(v) S.bgAnim = v end,
-    function() if H.setBgAnimEnabled then H.setBgAnimEnabled(S.bgAnim) end end, "animasi background huruf jatuh")
-H.addToggle(g21, "Splash 3.5 detik (Video 2)", function() return S.splashLong end, function(v) S.splashLong = v end, nil, "splash loading detik intro")
-H.addCycle(g21, "Tema Warna Custom", THEME_NAMES,
+sg = H.addSubGroup(g21, "Panel")
+H.addToggle(sg, "Watermark DongHub (pojok kanan)", function() return S.watermark end, function(v) S.watermark = v end, nil, "watermark tampil logo")
+H.addCycle(sg, "Tema Warna Custom", THEME_NAMES,
     function() return S.themeColor end, function(v) S.themeColor = v pcall(H.applyTheme) end, "tema warna custom donghua emas merah jade biru")
-H.addCycle(g21, "Mode Gelap / Terang Panel", THEME_MODES,
+H.addCycle(sg, "Mode Gelap / Terang Panel", THEME_MODES,
     function() return S.themeMode end, function(v) S.themeMode = v pcall(H.applyThemeMode) end, "mode gelap terang panel dark light tema")
-H.addCycle(g21, "Ukuran Font Panel", FONT_SIZES,
+H.addCycle(sg, "Ukuran Font Panel", FONT_SIZES,
     function() return S.fontSize end, function(v) S.fontSize = v pcall(H.applyFontSize) end, "ukuran font panel kecil sedang besar text size")
-H.addCycle(g21, "Preset Grafik", GRAPHICS_PRESETS,
+
+sg = H.addSubGroup(g21, "Grafik & Performa")
+H.addCycle(sg, "Preset Grafik", GRAPHICS_PRESETS,
     function() return S.graphicsPreset end, function(v) S.graphicsPreset = v pcall(H.applyGraphics) end, "preset grafik low medium high kualitas")
-H.addToggle(g21, "Hapus Tekstur / Low Poly", function() return S.lowPoly end, function(v) S.lowPoly = v end,
+H.addToggle(sg, "Hapus Tekstur / Low Poly", function() return S.lowPoly end, function(v) S.lowPoly = v end,
     function() H.applyLowPoly(S.lowPoly) end, "hapus tekstur low poly ringan fps")
-H.addToggle(g21, "Mode Hemat Baterai", function() return S.batteryMode end, function(v) S.batteryMode = v end,
+H.addToggle(sg, "Mode Hemat Baterai", function() return S.batteryMode end, function(v) S.batteryMode = v end,
     function()
         if S.batteryMode then
             pcall(function() settings().Rendering.QualityLevel = Enum.QualityLevel.Level01 end)
@@ -4276,12 +4380,17 @@ H.addToggle(g21, "Mode Hemat Baterai", function() return S.batteryMode end, func
             if H.setBgAnimEnabled then H.setBgAnimEnabled(S.bgAnim) end
         end
     end, "hemat baterai battery low fps")
-H.addSlider(g21, "Volume Suara", 0, 100, 5,
+H.addSlider(sg, "Volume Suara", 0, 100, 5,
     function() return S.volume end,
     function(v) S.volume = v H.applyVolume() end, nil, "volume suara sound game")
-H.addCycle(g21, "Animasi Emote", EMOTE_NAMES,
+
+sg = H.addSubGroup(g21, "Animasi")
+H.addToggle(sg, "Animasi Background (huruf jatuh)", function() return S.bgAnim end, function(v) S.bgAnim = v end,
+    function() if H.setBgAnimEnabled then H.setBgAnimEnabled(S.bgAnim) end end, "animasi background huruf jatuh")
+H.addToggle(sg, "Splash 3.5 detik (Video 2)", function() return S.splashLong end, function(v) S.splashLong = v end, nil, "splash loading detik intro")
+H.addCycle(sg, "Animasi Emote", EMOTE_NAMES,
     function() return S.emoteId end, function(v) S.emoteId = v end, "emote animasi wave dance point laugh cheer")
-H.addButton(g21, "Putar Emote", function() H.playEmote() end, C.JADE, "putar emote main animasi play")
+H.addButton(sg, "Putar Emote", function() H.playEmote() end, C.JADE, "putar emote main animasi play")
 
 local g22 = H.addGroup(SETTING, "Settings", "Profil Config")
 H.addLabel(g22, "3 profil: PvP / Santai / Farming.", C.MUTED)
@@ -4314,7 +4423,7 @@ H.addLabel(g24, "Keamanan: pakai AKUN CADANGAN,", C.MUTED)
 H.addLabel(g24, "bukan akun utama. Tes dulu di", C.MUTED)
 H.addLabel(g24, "private server / map sepi.", C.MUTED)
 H.addLabel(g24, "Stealth ada di tab Player.", C.MUTED)
-H.addLabel(g24, "DongHub v1.5.3 Private -- by Tiiezhu", C.GOLD)
+H.addLabel(g24, "DongHub v1.5.4 Private -- by Tiiezhu", C.GOLD)
 H.addLabel(g24, "Tema Donghua: merah, emas, giok.", C.MUTED)
 H.addLabel(g24, "Grup bisa dilipat (ketuk header).", C.MUTED)
 H.addLabel(g24, "Cari fitur di kotak atas panel.", C.MUTED)
@@ -4409,9 +4518,9 @@ task.spawn(function()
                 .. "\nGame: " .. tostring(game.PlaceId)
                 .. "  |  JobId: " .. tostring(game.JobId):sub(1, 8) .. "..."
             if S.watermarkStats and watermark then
-                watermark.Text = "DongHub v1.5.3 Private | FPS: " .. tostring(fpsValue) .. " | Ping: " .. tostring(ping) .. " ms"
+                watermark.Text = "DongHub v1.5.4 Private | FPS: " .. tostring(fpsValue) .. " | Ping: " .. tostring(ping) .. " ms"
             elseif watermark then
-                watermark.Text = "DongHub v1.5.3 Private -- by Tiiezhu"
+                watermark.Text = "DongHub v1.5.4 Private -- by Tiiezhu"
             end
         end)
         pcall(H.checkEnemyAlert)
@@ -4450,7 +4559,7 @@ do
     if H.setBgAnimEnabled then H.setBgAnimEnabled(S.bgAnim) end
     H.updatePlayerList()
     H.refreshAll()
-    if hadConfig then H.setStatus("DongHub v1.5.3 Private aktif. Config lama dimuat.") end
+    if hadConfig then H.setStatus("DongHub v1.5.4 Private aktif. Config lama dimuat.") end
 end
 
-print("[DongHub] v1.5.3 Private by Tiiezhu aktif. Panel: tombol DH / keybind.")
+print("[DongHub] v1.5.4 Private by Tiiezhu aktif. Panel: tombol DH / keybind.")
