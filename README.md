@@ -1,4 +1,4 @@
-# DongHub v1.5.5 Private — by Tiiezhu
+# DongHub v1.6.0 Private — by Tiiezhu
 
 Universal Roblox script (Luau) untuk Delta (Android). UI custom buatan
 sendiri, **tanpa library eksternal** (tanpa Rayfield), tanpa loadstring URL,
@@ -7,9 +7,10 @@ tanpa key system, tanpa Discord/webhook. Satu file, sepenuhnya offline.
 Nama "DongHub" diambil dari **Donghua Hub**. Branding DongHub tampil di
 judul panel, loading screen, dan watermark.
 
-File: `donghub.lua` — v1.5.5: **188.822 byte, 4.573 baris**, luaparse OK +
+File: `donghub.lua` — v1.6.0: **206.744 byte, 4.926 baris**, luaparse OK +
 checker register OK (lihat di bawah).
-Backup: `donghub-v1.5.4.lua` (188.298 byte, 4.565 baris, md5
+Backup: `donghub-v1.5.5.lua` (188.822 byte, 4.573 baris, md5
+`1bc509e2548d46a3bb393562808f2a62`), `donghub-v1.5.4.lua` (188.298 byte, 4.565 baris, md5
 `28efc0a73ff5c816db550510314897cc`), `donghub-v1.5.3.lua` (183.609 byte, 4.456 baris, md5
 `a4ee127c7b4fa098db99f17bf8be6ae5`), `donghub-v1.5.2.lua` (180.741 byte,
 4.425 baris, md5 `a773d6e10a0e41898155ea7d80604c43`), `donghub-v1.5.1.lua`
@@ -17,6 +18,140 @@ Backup: `donghub-v1.5.4.lua` (188.298 byte, 4.565 baris, md5
 `donghub-v1.4.lua` (165.085 byte, 4.077 baris), `donghub-v1.3.lua`,
 `donghub-v1.2.lua`, `donghub-v1.1.lua`, `donghub-v1.0.lua`.
 Laporan audit: `AUDIT-v1.3.md`. Checker register: `check-registers.js`.
+
+## v1.6.0 Private — 4 Perbaikan Laporan Live User (2026-12-14)
+
+Laporan user: (1) gambar background masih kosong, (2) fitur terlalu
+banyak — minta grup bisa dipilih (dropdown) + hapus tidak perlu /
+duplikat, (3) tambah Fling / WalkFling semacamnya, (4) Auto Farm
+Universal tidak berfungsi.
+
+### 1. Gambar background kosong — DIPERBAIKI (rbxthumb)
+
+Akar masalah: `84316271658711` (panel) dan `96770221028022` (splash)
+adalah ID **Decal** (AssetTypeId 13, terverifikasi di API Roblox,
+creator aysaradiluamrabka, thumbnail Completed), sedangkan
+`ImageLabel.Image` butuh ID **Image** — ID Decal di ImageLabel tampil
+kosong. ID Image-nya tidak bisa diambil dari API publik
+(assetdelivery butuh autentikasi). Perbaikan: kedua tempat (background
+panel + splash) kini memakai format thumbnail yang bekerja untuk
+Decal di ImageLabel:
+
+- Panel: `rbxthumb://type=Asset&id=84316271658711&w=512&h=512`
+- Splash: `rbxthumb://type=Asset&id=96770221028022&w=512&h=512`
+
+ID Decal asli disimpan sebagai konstanta terpisah
+(`BG_PANEL_DECAL_ID` / `BG_SPLASH_DECAL_ID`). Bila nanti dapat ID
+Image aslinya, cukup ganti `BG_PANEL_ID` / `BG_SPLASH_ID` menjadi
+`rbxassetid://<id image>`. Overlay gelap + huruf jatuh tetap.
+**Tes Delta:** Execute loadstring — splash harus menampilkan gambar
+pasangan api & es, panel gambar pendekar tinta di belakang konten.
+
+### 2. Dropdown pemilih grup + hapus duplikat
+
+Di atas area konten tiap tab ada tombol **"Grup: <nama> ▾"**. Ketuk
+untuk membuka daftar grup tab itu; pilih satu → hanya grup itu yang
+tampil, grup lain sembunyi. Default grup pertama tiap tab. Sidebar
+tab tetap (bisa di-scroll sejak v1.5.4). Sub-grup di dalam grup tetap
+bisa dilipat. **Pencarian tetap bekerja:** hasil pencarian yang
+diketuk otomatis memilih tab + grup tujuannya di dropdown dan membuka
+lipatan grup/sub-grup, jadi kontrolnya benar-benar terlihat lalu
+berkedip emas seperti sebelumnya. Area konten berkurang 42px
+tingginya untuk bar dropdown; panel tetap 560x380.
+
+**Dihapus (hanya duplikat sejati):**
+
+- Tombol **"Reset Config (default)"** (Settings / Panel & Config) —
+  handler-nya sama persis dengan **"Reset Semua Setting"** (keduanya
+  memanggil `H.resetAllSettings()`). Yang dipertahankan: "Reset Semua
+  Setting". Tidak ada kunci state yang yatim (tombol reset tidak
+  punya kunci `S.*` sendiri).
+
+Kandidat lain diperiksa handler-nya dan **dipertahankan** karena
+fungsinya ternyata beda: FPS Boost (satu arah: bayangan + kualitas +
+terrain + decal/particle) vs Preset Grafik (kualitas + bayangan,
+bisa naik-turun) vs Hapus Tekstur/Low Poly (material + particle,
+bisa dikembalikan); Zoom Unlock (jarak zoom kamera) vs Camera FOV
+(sudut pandang); Speed/Jump Preset (jalan pintas nilai tetap) vs
+slider WalkSpeed/JumpPower (nilai bebas); Triggerbot (klik saat
+bidikan kena musuh) vs Auto Clicker (klik terus-menerus CPS) vs
+Rapid Fire (`Tool:Activate()`); Follow (karakter mengikuti) vs
+Spectate (kamera melihat). Kalau ragu, dipertahankan.
+
+**Tes Delta:** buka tab Combat — hanya grup Aimbot yang tampil;
+ketuk dropdown "Grup: Aimbot ▾", pilih Kill Aura & Auto — hanya grup
+itu yang tampil. Cari "radar" di kotak pencarian, ketuk hasilnya —
+tab World + grup Radar harus terpilih otomatis. Cari "reset" — yang
+muncul Reset Semua Setting + Reset WalkSpeed/JumpPower (Reset Config
+sudah tidak ada).
+
+### 3. Fling / WalkFling / Anti-Fling (grup baru Combat/Fling)
+
+- **Fling (putar badan, pentalkan)** — HumanoidRootPart berputar
+  kencang (`BodyAngularVelocity`); pemain yang tersentuh karakter
+  terpental oleh fisika tabrakan.
+- **WalkFling (fling sambil jalan)** — putaran lebih pelan, dipakai
+  sambil jalan menabrak pemain.
+- **Anti-Fling (best-effort)** — rem kecepatan linear/angular
+  ekstrem supaya tidak gampang terpental orang lain. Bukan jaminan:
+  fisika server/game tetap menentukan.
+- **Fling ke Pemain Terdekat** (tombol) — pindah ke dekat pemain
+  terdekat lalu Fling ON.
+
+Semua `pcall`, jalan tiap Heartbeat, berhenti bersih saat toggle OFF,
+Panic, Reset, dan Close. Terdaftar di pencarian (fling, walkfling,
+pental, lempar) dan tersimpan di config/profil seperti toggle lain.
+**Jujur:** fling tergantung fisika game dan bisa terdeteksi
+anti-cheat server — pakai akun cadangan, tes di private server dulu.
+**Tes Delta:** tab Combat → dropdown pilih grup Fling → nyalakan
+Fling, dekati pemain lain sampai tersentuh; matikan toggle, putaran
+harus berhenti. WalkFling sambil jalan menabrak. Anti-Fling saat ada
+yang mencoba mem-fling kamu.
+
+### 4. Auto Farm Universal — DIPERBAIKI
+
+Akar masalah lama: hanya BasePart bernama mengandung
+coin/gem/item/fruit/buah dalam radius, hanya `firetouchinterest`
+tanpa bergerak ke item — di kebanyakan game tidak menemukan apa-apa,
+terasa mati. Sekarang:
+
+- **Deteksi lebih kuat:** BasePart yang punya anak `TouchTransmitter`
+  (tanda collectible sentuh) **atau** nama mengandung kata kunci yang
+  diperluas (coin, gem, item, fruit, buah, cash, money, gold, drop,
+  orb, crystal, token, candy, egg, heart, star, chest, loot, reward,
+  pickup, shard, essence, soul, beli, yen, fragment), termasuk part
+  di dalam Model yang namanya cocok.
+- **Saringan:** part raksasa (sisi terpanjang > 30 stud, misal
+  lantai/dinding), badan pemain/NPC (Model ber-Humanoid), karakter
+  sendiri, dan part tanpa `CanTouch` dilewati.
+- **Bergerak ke item:** teleport ke item terdekat (maks 5 per scan;
+  1 per scan bila Gerakan Manusiawi ON karena jalan bertahap itu
+  async) lalu sentuh (`firetouchinterest` bila executor mendukung).
+  Jujur: bila Gerakan Manusiawi ON, sentuhan bisa terpicu sebelum
+  sampai di item — best-effort.
+- **Umpan balik status:** label di grup Player/Auto + bar status
+  panel menampilkan berapa item ditemukan/disentuh (total), atau
+  "tidak ada item di sekitar" supaya jelas loop-nya jalan.
+- Scan tetap 1x/detik (throttle), berhenti bersih saat toggle
+  OFF/Close. Slider Radius Farm kini maks 500 (dulu 100).
+
+Koin/item yang disimpan server-side tetap tidak bisa diambil script
+client mana pun. **Tes Delta:** tab Player → dropdown pilih grup Auto
+→ nyalakan Auto Farm Universal di map yang ada collectible sentuh;
+label status harus berubah (ditemukan/disentuh atau tidak ada item).
+Naikkan Radius Farm bila item jauh.
+
+### Verifikasi v1.6.0
+
+luaparse OK; checker register peak live 172 (<190, tidak ada baris
+>200); semua function <190; 0 referensi telanjang. Kontrol (grep
+`H.add*`, termasuk 1 definisi tiap builder): toggle 67→70
+(+3 Fling), tombol 27→27 (−1 Reset Config duplikat, +1 Fling ke
+Pemain Terdekat), label 64→68 (+4 catatan Fling; label status farm
+adalah TextLabel langsung, bukan `H.addLabel`), slider 19, cycle 16.
+Grup 31→32 (baru: Combat/Fling), sub-grup tetap 19. Whitelist, panel
+560x380, header 42, durasi animasi, warna Donghua, struktur tabel H
+tidak berubah. Belum dites live — tes per item di atas.
 
 ## v1.5.5 Private — Gambar Background Asli User (tanpa fitur baru, tanpa ubah fungsi)
 

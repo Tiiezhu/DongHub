@@ -1,5 +1,5 @@
 -- ============================================================
---  DongHub v1.5.5 Private -- by Tiiezhu
+--  DongHub v1.6.0 Private -- by Tiiezhu
 --  (dari Donghua Hub)
 --  Universal Roblox Script -- Delta (Android) -- Luau
 --  UI custom buatan sendiri, TANPA library eksternal
@@ -56,6 +56,24 @@
 --  Settings baru "Deteksi Game"), label di Teleport/Pemain +
 --  tombol Hapus Riwayat di Teleport/Riwayat, grup Keamanan
 --  (Player) yang kosong dihapus, nasihatnya pindah ke Info.
+--
+--  v1.6.0 PRIVATE (4 perbaikan laporan live user 2026-12-14):
+--  (1) Gambar background kosong DIPERBAIKI: ID kiriman user adalah
+--  ID Decal (AssetTypeId 13), sedangkan ImageLabel butuh ID Image —
+--  ID Decal di ImageLabel tampil kosong. Kini memakai format
+--  rbxthumb://type=Asset&id=<id decal>&w=512&h=512 di panel+splash;
+--  ID Decal asli disimpan sebagai konstanta terpisah.
+--  (2) Fitur terlalu banyak: DROPDOWN pemilih grup di atas konten
+--  tiap tab (pilih 1 grup, grup lain sembunyi; default grup pertama;
+--  pencarian tetap lompat ke tab+grup yang benar). Sidebar tetap.
+--  Kontrol duplikat sejati dihapus: "Reset Config (default)" —
+--  handler-nya sama persis dengan "Reset Semua Setting".
+--  (3) Grup baru Combat/Fling: Fling, WalkFling, Anti-Fling
+--  (best-effort) + tombol Fling ke Pemain Terdekat.
+--  (4) Auto Farm Universal DIPERBAIKI: deteksi TouchTransmitter +
+--  kata kunci diperluas + part di dalam Model bernama cocok, saring
+--  part raksasa/karakter, teleport ke item terdekat + sentuh,
+--  status jumlah item ditemukan/dikumpulkan di panel.
 --
 --  v1.5.5 PRIVATE (gambar background asli user, TANPA fitur baru):
 --  BG_PANEL_ID + BG_SPLASH_ID diisi ID Decal asli kiriman Tiiezhu
@@ -115,10 +133,16 @@
 --  100%. Tidak ada klaim 'undetected' / 'bypass Byfron'.
 --
 --  BACKGROUND & SPLASH v1.1 (gambar = dekorasi, OPSIONAL):
---  BG_PANEL_ID  = asset ID Decal donghub-bg-560x380.png (Video 1)
---  BG_SPLASH_ID = asset ID Decal donghub-bg2-560x380.png (Video 2)
---  Masih "rbxassetid://0" = belum di-upload -> panel tetap jalan
---  penuh dengan warna Donghua + animasi huruf jatuh di Lua.
+--  BG_PANEL_DECAL_ID  = asset ID Decal donghub-bg-560x380.png (Video 1)
+--  BG_SPLASH_DECAL_ID = asset ID Decal donghub-bg2-560x380.png (Video 2)
+--  v1.6.0: ID di atas adalah ID DECAL (AssetTypeId 13). ImageLabel
+--  butuh ID IMAGE — ID Decal langsung di ImageLabel tampil KOSONG
+--  (bug laporan live 2026-12-14). Yang dipakai di ImageLabel adalah
+--  format rbxthumb di BG_PANEL_ID / BG_SPLASH_ID di bawah. Bila nanti
+--  dapat ID Image aslinya, ganti BG_PANEL_ID / BG_SPLASH_ID menjadi
+--  "rbxassetid://<id image>" — tidak ada kode lain yang perlu diubah.
+--  Panel tetap jalan penuh dengan warna Donghua + animasi huruf
+--  jatuh di Lua bila gambar gagal dimuat (pcall).
 --  Cara upload ada di README.md ("Background & Splash v1.1").
 --
 --  JUJUR DULU -- yang TIDAK ADA di script ini, dan TIDAK BISA
@@ -251,14 +275,26 @@ function H.tween(inst, dur, props)
 end
 
 -- ---------- background & splash v1.1 (gambar = dekorasi, opsional) ----------
--- GANTI "rbxassetid://0" dengan ID angka Decal dari Roblox setelah
--- upload donghub-bg-560x380.png / donghub-bg2-560x380.png.
--- Selama masih 0, gambar dilewati (pcall) dan DongHub tetap jalan
--- penuh dengan warna Donghua + animasi huruf jatuh di Lua.
-local BG_PANEL_ID = "rbxassetid://84316271658711" -- Video 1: pendekar tinta + huruf jatuh (Decal, terverifikasi)
-local BG_SPLASH_ID = "rbxassetid://96770221028022" -- Video 2: pasangan api & es (Decal, terverifikasi)
+-- v1.6.0 (BUG gambar kosong): ID kiriman user adalah ID DECAL
+-- (AssetTypeId 13, terverifikasi di API Roblox, creator
+-- aysaradiluamrabka). ImageLabel.Image diisi ID Decal tampil KOSONG
+-- karena ImageLabel butuh ID Image, dan ID Image-nya tidak bisa
+-- diambil dari API publik (assetdelivery butuh autentikasi).
+-- Perbaikan: pakai format thumbnail rbxthumb://type=Asset yang
+-- bekerja untuk Decal di ImageLabel. ID Decal asli disimpan sebagai
+-- konstanta terpisah di bawah supaya gampang diganti ke ID Image
+-- asli bila user memberikannya nanti: cukup ganti BG_PANEL_ID /
+-- BG_SPLASH_ID menjadi "rbxassetid://<id image>".
+-- Selama gambar gagal dimuat, pcall menelan error dan DongHub tetap
+-- jalan penuh dengan warna Donghua + animasi huruf jatuh di Lua.
+local BG_PANEL_DECAL_ID = 84316271658711 -- Video 1: pendekar tinta + huruf jatuh (Decal, terverifikasi)
+local BG_SPLASH_DECAL_ID = 96770221028022 -- Video 2: pasangan api & es (Decal, terverifikasi)
+local BG_PANEL_ID = "rbxthumb://type=Asset&id=" .. BG_PANEL_DECAL_ID .. "&w=512&h=512"
+local BG_SPLASH_ID = "rbxthumb://type=Asset&id=" .. BG_SPLASH_DECAL_ID .. "&w=512&h=512"
 function H.hasBg(id)
-    return type(id) == "string" and id ~= "" and id ~= "rbxassetid://0"
+    if type(id) ~= "string" or id == "" or id == "rbxassetid://0" then return false end
+    if string.find(id, "id=0&", 1, true) then return false end
+    return true
 end
 
 -- ---------- state ----------
@@ -268,6 +304,7 @@ local S = {
     fovSize = 120, fovVisible = true, aimPriority = 1, -- 1 crosshair, 2 lowest HP, 3 closest
     hitbox = false, hitboxSize = 5,
     triggerbot = false, killAura = false, auraRange = 15,
+    fling = false, walkFling = false, antiFling = false, -- v1.6.0: Combat/Fling
     -- ESP
     espBox = false, espSkeleton = false, espName = false,
     espHealth = false, espDistance = false, espTracer = false,
@@ -323,6 +360,7 @@ local DEFAULTS = {
     fovSize = 120, fovVisible = true, aimPriority = 1,
     hitbox = false, hitboxSize = 5,
     triggerbot = false, killAura = false, auraRange = 15,
+    fling = false, walkFling = false, antiFling = false, -- v1.6.0: Combat/Fling
     espBox = false, espSkeleton = false, espName = false,
     espHealth = false, espDistance = false, espTracer = false,
     espChams = false, espArrow = false, espTeamCheck = true,
@@ -2006,7 +2044,7 @@ function H.updateCrosshair()
 end
 
 -- ---------- v1.2 (5): Profil Config PvP / Santai / Farming ----------
-local PROFILE_KEYS = { "silentAim", "aimbot", "aimSmooth", "fovSize", "aimPriority", "hitbox", "triggerbot", "killAura", "auraRange", "espBox", "espSkeleton", "espName", "espHealth", "espDistance", "espTracer", "espChams", "espArrow", "fly", "flySpeed", "walkSpeed", "jumpPower", "speedOn", "jumpOn", "fullbright", "noFog", "camFOV", "fpsBoost", "radar", "espItem", "espChest", "espNPC", "espBoss", "aimPart", "aimMaxDist", "crosshair", "autoClick", "autoCPS", "enemyAlert", "alertDist", "stealth", "humanMove", "bladeParry", "noRecoil", "rapidFire", "autoReload", "fovShape", "auraFilter", "auraCircle", "hitboxViz", "autoSprint", "autoJump", "flyMode", "walkWater", "swimSpeed", "speedPreset", "jumpPreset", "staminaMode", "antiRagdoll", "autoFarm", "farmRadius", "followDist", "zoomUnlock", "zoomMax", "themeColor", "themeMode", "fontSize", "graphicsPreset", "lowPoly", "batteryMode", "volume", "emoteId", "panelLock", "autoSave", "radarRange", "radarZoom", "fovVisible", "espTeamCheck", "hitmarker", "crosshairColor", "timeCycle", "autoRejoin", "watermark", "bgAnim", "splashLong", "spectate", "follow", "freeCam", "hideWatermark", "hitboxSize", "infJump", "noclip", "antiAFK", "antiFall", "antiVoid", "autoRespawn", "bhop", "clickTP", "openKey", "watermarkStats" }
+local PROFILE_KEYS = { "silentAim", "aimbot", "aimSmooth", "fovSize", "aimPriority", "hitbox", "triggerbot", "killAura", "auraRange", "espBox", "espSkeleton", "espName", "espHealth", "espDistance", "espTracer", "espChams", "espArrow", "fly", "flySpeed", "walkSpeed", "jumpPower", "speedOn", "jumpOn", "fullbright", "noFog", "camFOV", "fpsBoost", "radar", "espItem", "espChest", "espNPC", "espBoss", "aimPart", "aimMaxDist", "crosshair", "autoClick", "autoCPS", "enemyAlert", "alertDist", "stealth", "humanMove", "bladeParry", "noRecoil", "rapidFire", "autoReload", "fovShape", "auraFilter", "auraCircle", "hitboxViz", "autoSprint", "autoJump", "flyMode", "walkWater", "swimSpeed", "speedPreset", "jumpPreset", "staminaMode", "antiRagdoll", "autoFarm", "farmRadius", "followDist", "zoomUnlock", "zoomMax", "themeColor", "themeMode", "fontSize", "graphicsPreset", "lowPoly", "batteryMode", "volume", "emoteId", "panelLock", "autoSave", "radarRange", "radarZoom", "fovVisible", "espTeamCheck", "hitmarker", "crosshairColor", "timeCycle", "autoRejoin", "watermark", "bgAnim", "splashLong", "spectate", "follow", "freeCam", "hideWatermark", "hitboxSize", "infJump", "noclip", "antiAFK", "antiFall", "antiVoid", "autoRespawn", "bhop", "clickTP", "openKey", "watermarkStats", "fling", "walkFling", "antiFling" }
 function H.loadProfiles()
     if not H.canWrite() then return {} end
     local ok, data = pcall(function() return readfile(PROFILE_FILE) end)
@@ -2302,7 +2340,107 @@ function H.autoReloadLoop()
     end)
 end
 
+-- ---------- v1.6.0: Fling / WalkFling / Anti-Fling ----------
+-- Fling: putar HumanoidRootPart kencang (BodyAngularVelocity);
+-- pemain yang tersentuh karakter terpental oleh fisika tabrakan.
+-- WalkFling: putaran lebih pelan, dipakai sambil jalan menabrak
+-- pemain. Anti-Fling best-effort: rem kecepatan linear/angular
+-- ekstrem supaya tidak gampang terpental orang lain — bukan
+-- jaminan, fisika server/game tetap menentukan. JUJUR: fling bisa
+-- terdeteksi anti-cheat server; pakai akun cadangan.
+-- Dijalankan tiap Heartbeat lewat H.flingStep (di-loop utama);
+-- berhenti bersih saat semua toggle OFF, Panic, Reset, dan Close.
+local flingBAV = nil
+function H.stopFling()
+    if flingBAV then
+        pcall(function() flingBAV:Destroy() end)
+        flingBAV = nil
+    end
+    local hum = H.getHumanoid()
+    if hum then pcall(function() hum.AutoRotate = true end) end
+end
+function H.flingStep()
+    if not (S.fling or S.walkFling or S.antiFling) then
+        if flingBAV then H.stopFling() end
+        return
+    end
+    local hrp = H.getHRP()
+    local hum = H.getHumanoid()
+    if not hrp or not hum then return end
+    pcall(function()
+        if S.fling or S.walkFling then
+            if not flingBAV or flingBAV.Parent ~= hrp then
+                if flingBAV then pcall(function() flingBAV:Destroy() end) end
+                flingBAV = Instance.new("BodyAngularVelocity")
+                flingBAV.Name = "DongHubFling"
+                flingBAV.MaxTorque = Vector3.new(0, math.huge, 0)
+                flingBAV.P = 100000
+                flingBAV.Parent = hrp
+            end
+            flingBAV.AngularVelocity = Vector3.new(0, S.fling and 120 or 70, 0)
+            hum.AutoRotate = false
+            hrp.CanCollide = true -- sentuhan harus bertabrakan supaya mementalkan
+        elseif flingBAV then
+            H.stopFling()
+        end
+        if S.antiFling and not S.fly then
+            local v = hrp.AssemblyLinearVelocity
+            if v and v.Magnitude > 70 then
+                hrp.AssemblyLinearVelocity = v.Unit * 70
+            end
+            if not (S.fling or S.walkFling) then
+                local av = hrp.AssemblyAngularVelocity
+                if av and av.Magnitude > 12 then
+                    hrp.AssemblyAngularVelocity = av.Unit * 12
+                end
+            end
+        end
+    end)
+end
+function H.flingNearest()
+    local best = H.pickNearestPlayer()
+    if not best then
+        if H.setStatus then H.setStatus("Fling: tidak ada pemain lain.") end
+        return
+    end
+    local th = best.Character and best.Character:FindFirstChild("HumanoidRootPart")
+    if th then H.tpTo(th.Position + Vector3.new(0, 0, 2)) end
+    S.fling = true
+    pcall(H.refreshAll)
+    if H.setStatus then H.setStatus("Fling: ON di dekat " .. best.Name .. ". Matikan toggle Fling untuk berhenti.") end
+end
+
 local autoFarmRunning = false -- v1.4 (M2): cegah loop ganda
+local farmTotal = 0 -- v1.6.0: total item disentuh sejak script jalan (status panel)
+local farmLastStatus = ""
+-- v1.6.0: kata kunci nama collectible (diperluas dari coin/gem/item/fruit/buah)
+local FARM_KEYWORDS = { "coin", "gem", "item", "fruit", "buah", "cash", "money", "gold",
+    "drop", "orb", "crystal", "token", "candy", "egg", "heart", "star", "chest", "loot",
+    "reward", "pickup", "shard", "essence", "soul", "beli", "yen", "fragment" }
+function H.farmNameMatch(name)
+    local ln = string.lower(name or "")
+    for _, k in ipairs(FARM_KEYWORDS) do
+        if string.find(ln, k, 1, true) then return true end
+    end
+    return false
+end
+-- Umpan balik status: label khusus di grup Player/Auto (H.farmStatusLabel,
+-- diisi saat UI dibangun) + bar status panel (hanya saat teks berubah,
+-- supaya tidak menimpa pesan lain tiap detik).
+function H.farmSetStatus(text)
+    if H.farmStatusLabel then pcall(function() H.farmStatusLabel.Text = text end) end
+    if text ~= farmLastStatus then
+        farmLastStatus = text
+        if H.setStatus then H.setStatus(text) end
+    end
+end
+-- v1.6.0 (BUG Auto Farm tidak berfungsi): dulu hanya BasePart bernama
+-- coin/gem/item/fruit/buah dalam radius, hanya firetouchinterest tanpa
+-- bergerak — di kebanyakan game tidak menemukan apa-apa. Sekarang:
+-- deteksi TouchTransmitter ATAU nama cocok (part atau Model induknya),
+-- saring part raksasa (>30 stud) + badan pemain/NPC + karakter sendiri,
+-- teleport ke item terdekat (tpTo: jalan bertahap bila Gerakan
+-- Manusiawi ON) lalu sentuh. Scan tetap 1x/detik (throttle M5 v1.4).
 function H.autoFarmLoop()
     if autoFarmRunning then return end
     autoFarmRunning = true
@@ -2311,27 +2449,57 @@ function H.autoFarmLoop()
             if S.autoFarm then
                 pcall(function()
                     local hrp = H.getHRP()
-                    if hrp then
-                        local count = 0
-                        for _, d in ipairs(workspace:GetDescendants()) do
-                            if count >= 20 then break end
-                            if d:IsA("BasePart") then
-                                local ln = string.lower(d.Name)
-                                if string.find(ln, "coin", 1, true) or string.find(ln, "gem", 1, true)
-                                    or string.find(ln, "item", 1, true) or string.find(ln, "fruit", 1, true)
-                                    or string.find(ln, "buah", 1, true) then
-                                    if (d.Position - hrp.Position).Magnitude <= S.farmRadius then
-                                        count = count + 1
-                                        if typeof(firetouchinterest) == "function" then
-                                            firetouchinterest(hrp, d, 0)
-                                            task.wait(0.05)
-                                            firetouchinterest(hrp, d, 1)
-                                        end
+                    local char = H.getCharacter()
+                    if not hrp then return end
+                    local found = {}
+                    for _, d in ipairs(workspace:GetDescendants()) do
+                        if d:IsA("BasePart") and d.CanTouch and not (char and d:IsDescendantOf(char)) then
+                            local sz = d.Size
+                            if math.max(sz.X, sz.Y, sz.Z) <= 30 then
+                                local dist = (d.Position - hrp.Position).Magnitude
+                                if dist <= S.farmRadius then
+                                    local model = d:FindFirstAncestorOfClass("Model")
+                                    local isBody = model and model:FindFirstChildOfClass("Humanoid") ~= nil
+                                    if not isBody then
+                                        local ok = d:FindFirstChildOfClass("TouchTransmitter") ~= nil
+                                            or H.farmNameMatch(d.Name)
+                                            or (model and H.farmNameMatch(model.Name))
+                                        if ok then table.insert(found, { part = d, dist = dist }) end
                                     end
                                 end
                             end
                         end
                     end
+                    table.sort(found, function(a, b) return a.dist < b.dist end)
+                    if #found == 0 then
+                        H.farmSetStatus("Auto Farm: tidak ada item di sekitar (radius "
+                            .. tostring(S.farmRadius) .. "). Naikkan Radius Farm / pindah tempat.")
+                        return
+                    end
+                    -- Gerakan Manusiawi: jalan bertahap itu async, kunjungi
+                    -- 1 item per scan saja supaya tidak saling tabrak.
+                    local visit = S.humanMove and 1 or math.min(#found, 5)
+                    local touched = 0
+                    for i = 1, visit do
+                        if not S.autoFarm or not scriptAlive then break end
+                        local item = found[i]
+                        if item.part and item.part.Parent then
+                            H.tpTo(item.part.Position)
+                            task.wait(0.15)
+                            local cur = H.getHRP()
+                            if cur and typeof(firetouchinterest) == "function" then
+                                pcall(function()
+                                    firetouchinterest(cur, item.part, 0)
+                                    task.wait(0.05)
+                                    firetouchinterest(cur, item.part, 1)
+                                end)
+                            end
+                            touched = touched + 1
+                            farmTotal = farmTotal + 1
+                        end
+                    end
+                    H.farmSetStatus("Auto Farm: " .. tostring(#found) .. " item ditemukan, "
+                        .. tostring(touched) .. " disentuh (total " .. tostring(farmTotal) .. ").")
                 end)
             end
             task.wait(1) -- v1.4 (M5): scan farm 1x/detik, bukan 2x/detik
@@ -2430,7 +2598,7 @@ watermark.Size = UDim2.new(0, 330, 0, 24)
 watermark.Position = UDim2.new(1, -340, 0, 8)
 watermark.BackgroundColor3 = C.PANEL
 watermark.BackgroundTransparency = 0.25
-watermark.Text = "DongHub v1.5.5 Private -- by Tiiezhu"
+watermark.Text = "DongHub v1.6.0 Private -- by Tiiezhu"
 watermark.TextColor3 = C.GOLD
 watermark.TextSize = 13
 watermark.Font = Enum.Font.SourceSansBold
@@ -2487,10 +2655,11 @@ do
     s.Parent = frame
 end
 
--- ---------- background panel v1.1 (Video 1, opsional) ----------
--- ImageLabel 560x380 di belakang konten. Kalau BG_PANEL_ID masih 0
--- atau gambar gagal dimuat, pcall menelan error dan panel tetap
--- tampil dengan warna Donghua seperti v1.0.
+-- ---------- background panel v1.1 (Video 1) ----------
+-- ImageLabel 560x380 di belakang konten. BG_PANEL_ID adalah format
+-- rbxthumb dari ID Decal (v1.6.0 — ID Decal langsung tampil kosong
+-- di ImageLabel). Kalau gambar gagal dimuat, pcall menelan error
+-- dan panel tetap tampil dengan warna Donghua seperti v1.0.
 local bgImage = nil
 pcall(function()
     if H.hasBg(BG_PANEL_ID) then
@@ -2615,7 +2784,7 @@ local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, -110, 0, HEADER_H)
 title.Position = UDim2.new(0, 14, 0, 0)
 title.BackgroundTransparency = 1
-title.Text = "DongHub  v1.5.5 Private  --  by Tiiezhu"
+title.Text = "DongHub  v1.6.0 Private  --  by Tiiezhu"
 title.TextColor3 = C.GOLD2
 title.TextSize = 18
 title.Font = Enum.Font.SourceSansBold
@@ -2697,6 +2866,13 @@ local FeatureRegistry = {}
 local REG_CTX = nil
 local searchBox = nil
 local searchResults = nil
+-- v1.6.0: dropdown pemilih grup per tab. TabGroups[tab] = daftar nama
+-- grup tab itu (urutan dibuat); SelectedGroup[tab] = grup yang tampil
+-- (default grup pertama). Diisi oleh H.addGroup saat UI dibangun.
+local TabGroups = {}
+local SelectedGroup = {}
+local groupDropBtn = nil
+local groupDropList = nil
 
 function H.panelTargetSize()
     if minimized then return UDim2.new(0, PANEL_W, 0, HEADER_H) end
@@ -2706,8 +2882,10 @@ end
 for _, tabName in ipairs(TABS) do
     local sc = Instance.new("ScrollingFrame")
     sc.Name = "Tab_" .. tabName
-    sc.Size = UDim2.new(0, CONTENT_W, 0, CONTENT_H)
-    sc.Position = UDim2.new(0, SIDEBAR_W, 0, HEADER_H + SEARCH_H)
+    -- v1.6.0: tinggi konten dikurangi 42px untuk bar dropdown grup
+    -- di atasnya (panel tetap 560x380, sidebar tetap).
+    sc.Size = UDim2.new(0, CONTENT_W, 0, CONTENT_H - 42)
+    sc.Position = UDim2.new(0, SIDEBAR_W, 0, HEADER_H + SEARCH_H + 42)
     sc.BackgroundTransparency = 1
     sc.BorderSizePixel = 0
     sc.ScrollBarThickness = 4
@@ -2745,17 +2923,68 @@ H.setStatus = function(t)
     if statusLabel then statusLabel.Text = t end
 end
 
+-- ---------- v1.6.0: dropdown pemilih grup ----------
+-- Di atas area konten tiap tab: tombol "Grup: <nama> ▾" membuka
+-- daftar grup tab aktif; pilih satu -> hanya grup itu yang tampil,
+-- grup lain sembunyi (fitur terasa tidak terlalu banyak sekaligus).
+-- Daftar + logika pilih ada di H.refreshGroupDropdown / H.selectGroup
+-- (dekat H.addGroup, karena butuh GroupWidgets). Sidebar tetap.
+groupDropBtn = Instance.new("TextButton")
+groupDropBtn.Name = "GroupDropdown"
+groupDropBtn.Size = UDim2.new(0, CONTENT_W - 16, 0, 34)
+groupDropBtn.Position = UDim2.new(0, SIDEBAR_W + 8, 0, HEADER_H + SEARCH_H + 4)
+groupDropBtn.BackgroundColor3 = Color3.fromRGB(45, 20, 20)
+groupDropBtn.TextColor3 = C.GOLD2
+groupDropBtn.Text = "Grup: —  ▾"
+groupDropBtn.TextSize = 14
+groupDropBtn.Font = Enum.Font.SourceSansBold
+groupDropBtn.ZIndex = 50
+groupDropBtn.Parent = frame
+do local c = Instance.new("UICorner") c.CornerRadius = UDim.new(0, 6) c.Parent = groupDropBtn end
+groupDropList = Instance.new("Frame")
+groupDropList.Name = "GroupDropdownList"
+groupDropList.Size = UDim2.new(0, CONTENT_W - 16, 0, 0)
+groupDropList.AutomaticSize = Enum.AutomaticSize.Y
+groupDropList.Position = UDim2.new(0, SIDEBAR_W + 8, 0, HEADER_H + SEARCH_H + 42)
+groupDropList.BackgroundColor3 = C.PANEL
+groupDropList.BorderSizePixel = 0
+groupDropList.ZIndex = 50
+groupDropList.Visible = false
+groupDropList.Parent = frame
+do
+    local c = Instance.new("UICorner") c.CornerRadius = UDim.new(0, 6) c.Parent = groupDropList
+    local s = Instance.new("UIStroke") s.Color = C.GOLD s.Thickness = 1 s.Parent = groupDropList
+    local lay = Instance.new("UIListLayout") lay.Padding = UDim.new(0, 4) lay.Parent = groupDropList
+    local pad = Instance.new("UIPadding")
+    pad.PaddingTop = UDim.new(0, 4) pad.PaddingBottom = UDim.new(0, 4)
+    pad.PaddingLeft = UDim.new(0, 4) pad.PaddingRight = UDim.new(0, 4)
+    pad.Parent = groupDropList
+end
+groupDropBtn.MouseButton1Click:Connect(function()
+    if groupDropList.Visible then
+        groupDropList.Visible = false
+    elseif H.refreshGroupDropdown then
+        H.refreshGroupDropdown()
+    end
+end)
+
 -- ---------- tab switching (tween 0.20 dtk, Quad, Out) ----------
 function H.showTab(name)
     currentTab = name
     if searchResults then searchResults.Visible = false end
     if sidebar then sidebar.Visible = not minimized end
+    -- v1.6.0: dropdown grup mengikuti tab aktif, daftar tertutup
+    if groupDropBtn then
+        groupDropBtn.Visible = not minimized
+        groupDropBtn.Text = "Grup: " .. (SelectedGroup[name] or "—") .. "  ▾"
+    end
+    if groupDropList then groupDropList.Visible = false end
     for tabName, sc in pairs(contentFrames) do
         local active = (tabName == name)
         sc.Visible = active and not minimized
         if active then
-            sc.Position = UDim2.new(0, SIDEBAR_W + 12, 0, HEADER_H + SEARCH_H)
-            H.tween(sc, ANIM.TAB, { Position = UDim2.new(0, SIDEBAR_W, 0, HEADER_H + SEARCH_H) })
+            sc.Position = UDim2.new(0, SIDEBAR_W + 12, 0, HEADER_H + SEARCH_H + 42)
+            H.tween(sc, ANIM.TAB, { Position = UDim2.new(0, SIDEBAR_W, 0, HEADER_H + SEARCH_H + 42) })
         end
     end
     for tabName, btn in pairs(tabButtons) do
@@ -2795,6 +3024,8 @@ function H.openPanel()
     panelVisible = true
     frame.Visible = true
     sidebar.Visible = not minimized
+    if groupDropBtn then groupDropBtn.Visible = not minimized end
+    if groupDropList then groupDropList.Visible = false end
     for tabName, sc in pairs(contentFrames) do
         sc.Visible = (not minimized) and (tabName == currentTab)
     end
@@ -2822,6 +3053,8 @@ end
 -- ---------- minimize / maximize (tween 0.25 dtk, Quad, Out) ----------
 function H.applyMinimize()
     sidebar.Visible = not minimized
+    if groupDropBtn then groupDropBtn.Visible = not minimized end
+    if groupDropList then groupDropList.Visible = false end
     for tabName, sc in pairs(contentFrames) do
         sc.Visible = (not minimized) and (tabName == currentTab)
     end
@@ -2940,7 +3173,8 @@ H.applyLowPoly = function(on)
     end)
 end
 -- v1.4 (M3): SATU fungsi reset untuk SEMUA kunci S (dari tabel DEFAULTS).
--- Dipakai tombol "Reset Config (default)" dan "Reset Semua Setting".
+-- Dipakai tombol "Reset Semua Setting" (v1.6.0: tombol duplikat
+-- "Reset Config (default)" dihapus, handler-nya sama persis).
 -- Lipatan grup (S.collapsed) sengaja dipertahankan.
 function H.resetAllSettings()
     pcall(H.panicMode) -- matikan semua cheat + kembalikan efek samping
@@ -3200,6 +3434,10 @@ H.panicMode = function()
     S.staminaMode = false
     S.antiRagdoll = false
     S.autoFarm = false
+    S.fling = false
+    S.walkFling = false
+    S.antiFling = false
+    pcall(function() if H.stopFling then H.stopFling() end end)
     S.zoomUnlock = false
     S.lowPoly = false
     S.batteryMode = false
@@ -3219,7 +3457,8 @@ H.panicMode = function()
 end
 
 -- ---------- v1.2: grup lipat + kotak pencarian fitur ----------
-local GroupWidgets = {} -- [groupName] = {container=, header=}
+local GroupWidgets = {} -- [groupName] = {container=, header=, tab=}
+local SubGroupWidgets = {} -- [key "Grup/Sub"] = {container=, header=, sub=} (awal: dipakai H.revealControl)
 function H.addGroup(tabFrame, tabName, groupName)
     local headerBtn = Instance.new("TextButton")
     headerBtn.Size = UDim2.new(1, -8, 0, 30)
@@ -3241,18 +3480,92 @@ function H.addGroup(tabFrame, tabName, groupName)
     lay.Parent = container
     local collapsed = false
     if S.collapsed and S.collapsed[groupName] then collapsed = true end
-    container.Visible = not collapsed
+    -- v1.6.0: daftar grup tab ini untuk dropdown; default grup pertama
+    -- yang tampil, grup lain sembunyi sampai dipilih di dropdown.
+    TabGroups[tabName] = TabGroups[tabName] or {}
+    table.insert(TabGroups[tabName], groupName)
+    if not SelectedGroup[tabName] then SelectedGroup[tabName] = groupName end
+    local selected = (SelectedGroup[tabName] == groupName)
+    headerBtn.Visible = selected
+    container.Visible = selected and not collapsed
     headerBtn.Text = "— " .. groupName .. " —   " .. (collapsed and "▸" or "▾")
     headerBtn.MouseButton1Click:Connect(function()
         local now = not (S.collapsed[groupName] or false)
         S.collapsed[groupName] = now
-        container.Visible = not now
+        container.Visible = (SelectedGroup[tabName] == groupName) and not now
         headerBtn.Text = "— " .. groupName .. " —   " .. (now and "▸" or "▾")
         pcall(H.saveConfig)
     end)
     REG_CTX = { tab = tabName, group = groupName }
-    GroupWidgets[groupName] = { container = container, header = headerBtn }
+    GroupWidgets[groupName] = { container = container, header = headerBtn, tab = tabName }
     return container
+end
+
+-- v1.6.0: pilih grup yang tampil di satu tab (dropdown). Grup lain
+-- di tab itu sembunyi; status lipat grup terpilih tetap dihormati.
+function H.selectGroup(tabName, groupName)
+    if not groupName then return end
+    SelectedGroup[tabName] = groupName
+    for _, name in ipairs(TabGroups[tabName] or {}) do
+        local w = GroupWidgets[name]
+        if w then
+            local sel = (name == groupName)
+            w.header.Visible = sel
+            w.container.Visible = sel and not (S.collapsed and S.collapsed[name])
+        end
+    end
+    if groupDropBtn and currentTab == tabName then
+        groupDropBtn.Text = "Grup: " .. groupName .. "  ▾"
+    end
+    if groupDropList then groupDropList.Visible = false end
+end
+
+-- v1.6.0: bangun ulang daftar dropdown untuk tab aktif, lalu tampilkan.
+function H.refreshGroupDropdown()
+    if not groupDropList then return end
+    for _, child in ipairs(groupDropList:GetChildren()) do
+        if child:IsA("TextButton") then child:Destroy() end
+    end
+    for _, name in ipairs(TabGroups[currentTab] or {}) do
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(1, 0, 0, 34)
+        b.BackgroundColor3 = (SelectedGroup[currentTab] == name) and C.RED or C.PANEL2
+        b.TextColor3 = (SelectedGroup[currentTab] == name) and C.GOLD2 or C.TEXT
+        b.Text = name
+        b.TextSize = 14
+        b.Font = Enum.Font.SourceSansBold
+        b.ZIndex = 51
+        b.Parent = groupDropList
+        H.corner6(b)
+        local gname = name
+        b.MouseButton1Click:Connect(function() H.selectGroup(currentTab, gname) end)
+    end
+    groupDropList.Visible = true
+end
+
+-- v1.6.0: pastikan kontrol hasil pencarian benar-benar terlihat:
+-- grupnya terpilih di dropdown + lipatan grup/sub-grup dibuka.
+function H.revealControl(inst, tabName, groupName)
+    if H.selectGroup then H.selectGroup(tabName, groupName) end
+    if S.collapsed then S.collapsed[groupName] = false end
+    local w = GroupWidgets[groupName]
+    if w then
+        w.header.Visible = true
+        w.container.Visible = true
+        w.header.Text = "— " .. groupName .. " —   ▾"
+    end
+    local node = inst and inst.Parent or nil
+    while node and node ~= frame do
+        if node:IsA("Frame") and string.sub(node.Name or "", 1, 4) == "Sub_" then
+            local subName = string.sub(node.Name, 5)
+            local key = groupName .. "/" .. subName
+            if S.collapsed then S.collapsed[key] = false end
+            node.Visible = true
+            local sw = SubGroupWidgets[key]
+            if sw then sw.header.Text = subName .. "   ▾" end
+        end
+        node = node.Parent
+    end
 end
 
 -- ---------- v1.5.4: sub-grup bersarang di dalam grup ----------
@@ -3260,8 +3573,7 @@ end
 -- grup biasa. Status lipat disimpan di S.collapsed dengan kunci
 -- "Grup/Sub" (misal "Aimbot/FOV & Jarak"). REG_CTX TIDAK disentuh di
 -- sini — pencarian tetap memakai grup induk, jadi hasil cari tetap
--- lompat ke tab + grup yang benar.
-local SubGroupWidgets = {} -- [key "Grup/Sub"] = {container=, header=, sub=}
+-- lompat ke tab + grup yang benar. (SubGroupWidgets di atas H.addGroup.)
 function H.addSubGroup(parentContainer, subName)
     local groupName = string.sub(parentContainer.Name or "", 7) -- "Group_Aimbot" -> "Aimbot"
     local key = groupName .. "/" .. subName
@@ -3306,8 +3618,11 @@ end
 function H.applyCollapsedStates()
     for name, w in pairs(GroupWidgets) do
         local collapsed = S.collapsed and S.collapsed[name] or false
+        -- v1.6.0: hanya grup terpilih di dropdown yang tampil
+        local selected = (not w.tab) or (SelectedGroup[w.tab] == name)
         pcall(function()
-            w.container.Visible = not collapsed
+            w.header.Visible = selected
+            w.container.Visible = selected and not collapsed
             w.header.Text = "— " .. name .. " —   " .. (collapsed and "▸" or "▾")
         end)
     end
@@ -3371,6 +3686,8 @@ function H.runSearch(q)
         return
     end
     sidebar.Visible = false
+    if groupDropBtn then groupDropBtn.Visible = false end -- v1.6.0: dropdown sembunyi saat mencari
+    if groupDropList then groupDropList.Visible = false end
     for _, sc in pairs(contentFrames) do sc.Visible = false end
     searchResults.Visible = true
     local found = 0
@@ -3388,11 +3705,14 @@ function H.runSearch(q)
             b.Font = Enum.Font.SourceSansBold
             b.Parent = searchResults
             H.corner6(b)
-            local itab, inst = item.tab, item.inst
+            local itab, igroup, inst = item.tab, item.group, item.inst
             b.MouseButton1Click:Connect(function()
                 searchBox.Text = ""
                 H.runSearch("")
                 H.showTab(itab)
+                -- v1.6.0: grup tujuan otomatis terpilih di dropdown +
+                -- lipatan dibuka, supaya kontrolnya benar-benar terlihat
+                if H.revealControl then H.revealControl(inst, itab, igroup) end
                 if inst then
                     pcall(function()
                         local orig = inst.BackgroundColor3
@@ -3459,6 +3779,8 @@ H.cleanupAll = function()
     pcall(function() if H.removeCrosshair then H.removeCrosshair() end end)
     pcall(function() if H.removeAlertText then H.removeAlertText() end end)
     pcall(function() if H.stopAutoClick then H.stopAutoClick() end end)
+    pcall(function() S.fling = false S.walkFling = false S.antiFling = false end)
+    pcall(function() if H.stopFling then H.stopFling() end end)
     pcall(function() S.stealth = false S.humanMove = false end)
     H.disconnectAll()
 end
@@ -3487,7 +3809,8 @@ do
     s.Thickness = 2
     s.Parent = splash
 end
--- background splash v1.1 (Video 2, opsional) + glow api/es
+-- background splash v1.1 (Video 2) + glow api/es
+-- BG_SPLASH_ID format rbxthumb dari ID Decal (v1.6.0, lihat BG di atas)
 local splashBg = nil
 pcall(function()
     if H.hasBg(BG_SPLASH_ID) then
@@ -3539,7 +3862,7 @@ local subLabel = Instance.new("TextLabel")
 subLabel.Size = UDim2.new(1, 0, 0, 28)
 subLabel.Position = UDim2.new(0, 0, 0, 182)
 subLabel.BackgroundTransparency = 1
-subLabel.Text = "v1.5.5 Private -- by Tiiezhu"
+subLabel.Text = "v1.6.0 Private -- by Tiiezhu"
 subLabel.TextColor3 = C.RED2
 subLabel.TextSize = 16
 subLabel.Font = Enum.Font.SourceSansBold
@@ -3695,6 +4018,16 @@ H.addCycle(g4, "Warna Crosshair", CROSSHAIR_COLORS,
     function() return S.crosshairColor end, function(v) S.crosshairColor = v end, "crosshair warna color emas merah giok")
 H.addToggle(g4, "Hitmarker (tanda X saat kena)", function() return S.hitmarker end, function(v) S.hitmarker = v end, nil, "hitmarker tanda kena hit x")
 
+local gFling = H.addGroup(COMBAT, "Combat", "Fling")
+H.addToggle(gFling, "Fling (putar badan, pentalkan)", function() return S.fling end, function(v) S.fling = v end, nil, "fling putar badan pental lempar spin")
+H.addToggle(gFling, "WalkFling (fling sambil jalan)", function() return S.walkFling end, function(v) S.walkFling = v end, nil, "walkfling walk fling jalan pental lempar")
+H.addToggle(gFling, "Anti-Fling (best-effort)", function() return S.antiFling end, function(v) S.antiFling = v end, nil, "anti fling anti pental tahan lempar")
+H.addButton(gFling, "Fling ke Pemain Terdekat", function() H.flingNearest() end, nil, "fling pemain terdekat pental lempar nearest")
+H.addLabel(gFling, "Sentuhan saat berputar mementalkan", C.MUTED)
+H.addLabel(gFling, "pemain. Bisa terdeteksi anti-cheat;", C.MUTED)
+H.addLabel(gFling, "pakai akun cadangan. Anti-Fling", C.MUTED)
+H.addLabel(gFling, "best-effort, bukan jaminan.", C.MUTED)
+
 end -- Combat
 -- ---------- ESP ----------
 do -- v1.5.3: local temporer blok ini bebas setelah selesai (batas 200 register Luau)
@@ -3826,12 +4159,29 @@ H.addToggle(g12, "FPS Boost (satu arah)", function() return S.fpsBoost end, func
 H.addToggle(g12, "Auto Respawn", function() return S.autoRespawn end, function(v) S.autoRespawn = v end, nil, "auto respawn hidup lagi")
 
 local g12b = H.addGroup(PLAYER, "Player", "Auto")
-H.addToggle(g12b, "Auto Farm Universal", function() return S.autoFarm end, function(v) S.autoFarm = v end, nil, "auto farm universal kumpul item koin otomatis")
-H.addSlider(g12b, "Radius Farm", 10, 100, 5,
+H.addToggle(g12b, "Auto Farm Universal", function() return S.autoFarm end, function(v) S.autoFarm = v end,
+    function()
+        if not S.autoFarm and H.farmStatusLabel then
+            H.farmStatusLabel.Text = "Auto Farm: mati."
+        end
+    end, "auto farm universal kumpul item koin otomatis")
+H.addSlider(g12b, "Radius Farm", 10, 500, 10,
     function() return S.farmRadius end, function(v) S.farmRadius = v end, nil, "farm radius jarak kumpul")
-H.addLabel(g12b, "Best-effort: hanya item yang", C.MUTED)
-H.addLabel(g12b, "bisa disentuh client. Koin", C.MUTED)
-H.addLabel(g12b, "server-side tidak bisa.", C.MUTED)
+-- v1.6.0: status farm terlihat di grup ini (diisi H.farmSetStatus)
+H.farmStatusLabel = Instance.new("TextLabel")
+H.farmStatusLabel.Size = UDim2.new(1, -8, 0, 40)
+H.farmStatusLabel.BackgroundColor3 = C.PANEL2
+H.farmStatusLabel.TextColor3 = C.TEXT
+H.farmStatusLabel.TextSize = 13
+H.farmStatusLabel.Font = Enum.Font.SourceSans
+H.farmStatusLabel.TextWrapped = true
+H.farmStatusLabel.TextXAlignment = Enum.TextXAlignment.Left
+H.farmStatusLabel.Text = "Auto Farm: mati."
+H.farmStatusLabel.Parent = g12b
+H.corner6(H.farmStatusLabel)
+H.addLabel(g12b, "Teleport ke item terdekat lalu", C.MUTED)
+H.addLabel(g12b, "sentuh (TouchTransmitter / nama).", C.MUTED)
+H.addLabel(g12b, "Koin server-side tidak bisa.", C.MUTED)
 
 local sg -- v1.5.4: dipakai ulang untuk sub-grup (1 register per blok tab)
 local g14 = H.addGroup(PLAYER, "Player", "Anti-Deteksi (Stealth)")
@@ -4270,7 +4620,7 @@ end
 function H.auditCopyReport()
     local data = auditCache and auditCache.data or nil
     local report = {}
-    table.insert(report, "DongHub v1.5.5 Private — Laporan Audit Map Guard")
+    table.insert(report, "DongHub v1.6.0 Private — Laporan Audit Map Guard")
     table.insert(report, "Game: " .. tostring(game.PlaceId) .. " | JobId: " .. tostring(game.JobId):sub(1, 8))
     table.insert(report, "Total Script: " .. tostring(auditSummary.scripts))
     table.insert(report, "Total Remote: " .. tostring(auditSummary.remotes))
@@ -4431,9 +4781,9 @@ H.addLabel(g24, "Keamanan: pakai AKUN CADANGAN,", C.MUTED)
 H.addLabel(g24, "bukan akun utama. Tes dulu di", C.MUTED)
 H.addLabel(g24, "private server / map sepi.", C.MUTED)
 H.addLabel(g24, "Stealth ada di tab Player.", C.MUTED)
-H.addLabel(g24, "DongHub v1.5.5 Private -- by Tiiezhu", C.GOLD)
+H.addLabel(g24, "DongHub v1.6.0 Private -- by Tiiezhu", C.GOLD)
 H.addLabel(g24, "Tema Donghua: merah, emas, giok.", C.MUTED)
-H.addLabel(g24, "Grup bisa dilipat (ketuk header).", C.MUTED)
+H.addLabel(g24, "Pilih grup via dropdown di atas.", C.MUTED)
 H.addLabel(g24, "Cari fitur di kotak atas panel.", C.MUTED)
 local g25 = H.addGroup(SETTING, "Settings", "Panel & Config")
 H.addToggle(g25, "Kunci Posisi Panel", function() return S.panelLock end, function(v) S.panelLock = v end,
@@ -4449,10 +4799,10 @@ H.addButton(g25, "Muat Config", function()
         H.setStatus("Tidak ada config tersimpan.")
     end
 end, C.JADE, "muat config load")
-H.addButton(g25, "Reset Config (default)", function()
-    -- v1.4 (M3): satu jalur reset yang sama dengan "Reset Semua Setting"
-    if H.resetAllSettings then H.resetAllSettings() end
-end, C.RED, "reset config default")
+-- v1.6.0: tombol "Reset Config (default)" DIHAPUS — handler-nya sama
+-- persis dengan "Reset Semua Setting" di bawah (keduanya
+-- H.resetAllSettings), jadi duplikat sejati. Yang dipertahankan:
+-- "Reset Semua Setting".
 H.addLabel(g25, "— Reset Semua —", C.GOLD)
 H.addButton(g25, "Reset Semua Setting", function()
     if H.resetAllSettings then H.resetAllSettings() end
@@ -4485,6 +4835,7 @@ H.track(RunService.Heartbeat:Connect(function(dt)
     pcall(function() H.movementStep(dt) end)
     pcall(H.freeCamStep, dt)
     pcall(H.followStep)
+    pcall(H.flingStep) -- v1.6.0: Fling/WalkFling/Anti-Fling
 end))
 
 H.track(UserInputService.InputBegan:Connect(function(input, gpe)
@@ -4526,9 +4877,9 @@ task.spawn(function()
                 .. "\nGame: " .. tostring(game.PlaceId)
                 .. "  |  JobId: " .. tostring(game.JobId):sub(1, 8) .. "..."
             if S.watermarkStats and watermark then
-                watermark.Text = "DongHub v1.5.5 Private | FPS: " .. tostring(fpsValue) .. " | Ping: " .. tostring(ping) .. " ms"
+                watermark.Text = "DongHub v1.6.0 Private | FPS: " .. tostring(fpsValue) .. " | Ping: " .. tostring(ping) .. " ms"
             elseif watermark then
-                watermark.Text = "DongHub v1.5.5 Private -- by Tiiezhu"
+                watermark.Text = "DongHub v1.6.0 Private -- by Tiiezhu"
             end
         end)
         pcall(H.checkEnemyAlert)
@@ -4541,6 +4892,8 @@ end -- Settings
 do
     local hadConfig = H.loadConfig()
     pcall(function() H.applyCollapsedStates() end)
+    -- v1.6.0: teks dropdown grup sinkron dengan tab aktif setelah UI jadi
+    pcall(function() H.selectGroup(currentTab, SelectedGroup[currentTab]) end)
     if S.fly then H.setFly(true) end
     if S.fullbright then H.setFullbright(true) end
     if S.noFog then H.setNoFog(true) end
@@ -4567,7 +4920,7 @@ do
     if H.setBgAnimEnabled then H.setBgAnimEnabled(S.bgAnim) end
     H.updatePlayerList()
     H.refreshAll()
-    if hadConfig then H.setStatus("DongHub v1.5.5 Private aktif. Config lama dimuat.") end
+    if hadConfig then H.setStatus("DongHub v1.6.0 Private aktif. Config lama dimuat.") end
 end
 
-print("[DongHub] v1.5.5 Private by Tiiezhu aktif. Panel: tombol DH / keybind.")
+print("[DongHub] v1.6.0 Private by Tiiezhu aktif. Panel: tombol DH / keybind.")
