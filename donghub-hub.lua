@@ -1,13 +1,18 @@
--- DongHub Hub Loader v1.1 — by Tiiezhu
+-- DongHub Hub Loader v1.2 — by Tiiezhu
 -- Satu inti, modul berubah per map.
 --
 -- CARA KERJA:
--- 1. Muat inti DongHub (donghub.lua v1.5.2) — aim, ESP, movement,
+-- 1. Muat inti DongHub (donghub.lua v1.6.0) — aim, ESP, movement,
 --    teleport, Audit, whitelist, semua yang universal. Selalu dimuat.
 -- 2. Cek game.PlaceId, lalu muat modul map itu SAJA dari folder modules/
 --    di repo yang sama. Map lain TIDAK dimuat, jadi panel tetap ringan.
 -- 3. Kalau modul map itu belum ada (404), dilewati diam-diam (pcall),
 --    inti DongHub tetap jalan normal.
+--
+-- v1.2: modul pertama yang file-nya benar-benar ada —
+-- Kehidupan Kampung Nelayan (PlaceId 129481103505596,
+-- modules/kampungnelayan.lua, best-effort). Komentar inti
+-- diperbarui ke v1.6.0. Logika loader tidak berubah.
 --
 -- v1.1: kalau inti GAGAL dimuat (HttpGet/loadstring error), tampilkan
 -- notifikasi + print error, jangan diam saja. Sebelum v1.1 kegagalan
@@ -76,6 +81,8 @@ local MODULES = {
     [7449423635] = "bloxfruits",
     -- Blade Ball
     [13772394625] = "bladeball",
+    -- Kehidupan Kampung Nelayan
+    [129481103505596] = "kampungnelayan",
 }
 
 local mod = MODULES[game.PlaceId]

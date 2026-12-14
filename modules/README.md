@@ -16,12 +16,36 @@ Folder ini berisi modul khusus map untuk DongHub Hub Loader (`donghub-hub.lua`).
 |---|---|---|
 | Blox Fruits | 2753915549, 4442272183, 7449423635 | `bloxfruits.lua` |
 | Blade Ball | 13772394625 | `bladeball.lua` |
+| Kehidupan Kampung Nelayan | 129481103505596 | `kampungnelayan.lua` |
 
 Catatan jujur: fitur Blox Fruits (Fruit ESP) dan Blade Ball (Auto Parry)
-saat ini sudah ada di dalam inti DongHub v1.5.2 (Game Detector,
-best-effort). File modul di folder ini dibuat saat ada fitur map yang
-cukup besar untuk dipisah — sampai saat itu, hub tetap jalan hanya
-dengan intinya.
+saat ini sudah ada di dalam inti DongHub v1.6.0 (Game Detector,
+best-effort); file modul keduanya belum dibuat, hub melewati 404-nya
+diam-diam. Modul pertama yang file-nya benar-benar ada adalah
+Kampung Nelayan di bawah ini.
+
+## Modul Kehidupan Kampung Nelayan (`kampungnelayan.lua`)
+
+Game simulasi memancing/berkebun/berdagang/rumah rakit oleh
+Native Southerner (PlaceId 129481103505596). Panel kecil sendiri
+300x360 di kanan layar (inti tetap di tengah), whitelist sama
+dengan inti, bisa digeser/diminimize/ditutup (tombol float "KN").
+
+Fitur: Auto Mancing (equip + aktivasi tool rod/pancing/fishing,
+picu prompt tarik/reel, slider jeda), Auto Jual (teleport ke titik
+pasar/market/shop/jual terdekat + picu prompt, tombol sekali jalan
++ toggle berkala + slider interval), Teleport Lokasi (daftar tombol
+dari hasil pindai nama objek nyata + Pindai Ulang), ESP Ikan &
+Titik Penting (BillboardGui nama + jarak), Auto Panen/Kumpul
+(collectible sentuh dalam radius slider), Info hidup (PlaceId,
+pemain, ping, FPS).
+
+**Catatan jujur best-effort:** internal game (nama RemoteEvent,
+nama objek, struktur GUI) tidak diketahui dari luar. Modul menebak
+dari nama objek/prompt/tool di client, semua `pcall`, dan status
+panel bilang terus terang bila sesuatu TIDAK KETEMU. Belum teruji
+di dalam game — bila ada yang tidak ketemu, laporkan teks statusnya
+supaya kata kuncinya bisa disesuaikan dari nama objek aslinya.
 
 ## Tambah map baru
 

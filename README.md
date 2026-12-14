@@ -19,6 +19,43 @@ Backup: `donghub-v1.5.5.lua` (188.822 byte, 4.573 baris, md5
 `donghub-v1.2.lua`, `donghub-v1.1.lua`, `donghub-v1.0.lua`.
 Laporan audit: `AUDIT-v1.3.md`. Checker register: `check-registers.js`.
 
+## Modul Kehidupan Kampung Nelayan (Hub v1.2, 2026-12-14)
+
+Game dari link share user teridentifikasi: **Kehidupan Kampung
+Nelayan** oleh Native Southerner, PlaceId **129481103505596**,
+simulasi memancing dari rakit, perahu ke laut, jual hasil tangkapan
+di pasar, berkebun, berdagang, perbesar rumah rakit. Modulnya
+`modules/kampungnelayan.lua`, terdaftar di Hub Loader v1.2 — modul
+pertama yang file-nya benar-benar ada (Blox Fruits/Blade Ball masih
+best-effort di inti, file modulnya belum dibuat).
+
+Panel modul kecil 300x360 di **kanan layar** (panel inti tetap di
+tengah), whitelist sama, bisa digeser/diminimize (tombol float
+"KN")/ditutup. Fitur: Auto Mancing (equip + aktivasi tool
+rod/pancing/fishing + picu prompt tarik/reel, slider jeda), Auto
+Jual (teleport ke titik pasar/market/shop/jual terdekat + picu
+prompt; tombol sekali jalan + toggle berkala + slider interval),
+Teleport Lokasi (tombol dari hasil pindai nama objek nyata +
+Pindai Ulang), ESP Ikan & Titik Penting (nama + jarak), Auto
+Panen/Kumpul (collectible sentuh, radius slider), Info hidup
+(PlaceId, pemain, ping, FPS).
+
+**Jujur best-effort:** internal game (nama RemoteEvent, nama objek,
+struktur GUI) tidak diketahui dari luar, jadi modul menebak dari
+nama objek/prompt/tool di client, semua `pcall`. Yang tidak ketemu
+dibilang terus terang di status panel, tidak diam. Belum teruji di
+dalam game.
+
+**Tes Delta:** masuk game Kehidupan Kampung Nelayan, Execute
+loadstring hub **di dalam game itu** —
+`loadstring(game:HttpGet("https://raw.githubusercontent.com/Tiiezhu/DongHub/main/donghub-hub.lua"))()`
+— panel inti muncul seperti biasa + panel modul "Kampung Nelayan"
+di kanan. Tes: Auto Mancing dekat air menghadap air, Auto Jual
+Sekarang, daftar Teleport Lokasi (Pindai Ulang bila kosong), ESP,
+Auto Panen di kebun. **Laporkan teks status panel** bila ada yang
+TIDAK KETEMU supaya kata kuncinya Mommy sesuaikan dari nama objek
+aslinya.
+
 ## v1.6.0 Private — 4 Perbaikan Laporan Live User (2026-12-14)
 
 Laporan user: (1) gambar background masih kosong, (2) fitur terlalu
