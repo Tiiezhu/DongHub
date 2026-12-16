@@ -18,11 +18,52 @@ Folder ini berisi modul khusus map untuk DongHub Hub Loader (`donghub-hub.lua`).
 | Blade Ball | 13772394625 | `bladeball.lua` |
 | Kehidupan Kampung Nelayan | 129481103505596 | `kampungnelayan.lua` |
 
-Catatan jujur: fitur Blox Fruits (Fruit ESP) dan Blade Ball (Auto Parry)
-saat ini sudah ada di dalam inti DongHub v1.6.0 (Game Detector,
-best-effort); file modul keduanya belum dibuat, hub melewati 404-nya
-diam-diam. Modul pertama yang file-nya benar-benar ada adalah
-Kampung Nelayan di bawah ini.
+Ketiga modul di tabel itu file-nya sudah ada di folder ini.
+Catatan: inti DongHub v1.6.0 juga punya versi ringkasnya
+(Game Detector best-effort: Fruit ESP untuk Blox Fruits, Auto
+Parry untuk Blade Ball) — modul di sini adalah versi panel
+khususnya yang lebih lengkap.
+
+## Modul Blox Fruits (`bloxfruits.lua`)
+
+Sea 1 (2753915549) / Sea 2 (4442272183) / Sea 3 (7449423635).
+Panel kecil sendiri 300x360 di kanan layar (inti tetap di
+tengah), whitelist sama dengan inti, bisa
+digeser/diminimize/ditutup (tombol float "BF").
+
+Fitur: ESP Buah (objek fruit/buah, BillboardGui nama + jarak,
+maks 60), Teleport ke Buah Terdekat, Auto Farm NPC/Mob (Model
+ber-Humanoid bukan pemain dalam radius slider 20–500, melayang
+di atas target + aktivasi tool berkala, slider jeda serang),
+Auto Quest Prompt (picu prompt quest/misi terdekat, tombol +
+toggle tiap 3 dtk), Teleport Lokasi (daftar tombol dari hasil
+pindai nama island/jungle/desert/snow/marine/pirate/town/
+castle/mansion/cafe/spawn/dock/port + Pindai Ulang), Info hidup
+(Sea dari PlaceId, pemain, ping, FPS).
+
+## Modul Blade Ball (`bladeball.lua`)
+
+PlaceId 13772394625. Panel kecil sendiri 300x360 di kanan layar
+(inti tetap di tengah), whitelist sama dengan inti, bisa
+digeser/diminimize/ditutup (tombol float "BB").
+
+Fitur: Auto Parry (deteksi bola ball/bola yang bergerak menuju
+karakter, picu aktivasi tool sword/blade/katana/parry dan/atau
+klik simulasi bila executor mendukung; slider jarak parry +
+jeda antar parry; status bola + total parry), ESP Bola (nama +
+jarak + kecepatan, merah saat dekat), Peringatan Bola Dekat
+(notifikasi + status, slider radius), Auto Equip Pedang, Info
+hidup (PlaceId, pemain, ping, FPS). Timing parry tergantung
+ping dan bisa meleset, apalagi bola cepat.
+
+**Catatan jujur best-effort (kedua modul):** internal game (nama
+RemoteEvent, nama objek, struktur GUI) tidak diketahui dari
+luar. Modul menebak dari nama objek/prompt/tool di client, semua
+`pcall`, dan status panel bilang terus terang bila sesuatu
+TIDAK KETEMU. Uang/item/level server-side tidak bisa dibuat.
+Belum teruji di dalam game — bila ada yang tidak ketemu,
+laporkan teks statusnya supaya kata kuncinya bisa disesuaikan
+dari nama objek aslinya.
 
 ## Modul Kehidupan Kampung Nelayan (`kampungnelayan.lua`)
 

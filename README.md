@@ -26,8 +26,8 @@ Nelayan** oleh Native Southerner, PlaceId **129481103505596**,
 simulasi memancing dari rakit, perahu ke laut, jual hasil tangkapan
 di pasar, berkebun, berdagang, perbesar rumah rakit. Modulnya
 `modules/kampungnelayan.lua`, terdaftar di Hub Loader v1.2 — modul
-pertama yang file-nya benar-benar ada (Blox Fruits/Blade Ball masih
-best-effort di inti, file modulnya belum dibuat).
+pertama yang file-nya benar-benar ada (modul Blox Fruits + Blade
+Ball menyusul, lihat seksi di bawah).
 
 Panel modul kecil 300x360 di **kanan layar** (panel inti tetap di
 tengah), whitelist sama, bisa digeser/diminimize (tombol float
@@ -55,6 +55,44 @@ Sekarang, daftar Teleport Lokasi (Pindai Ulang bila kosong), ESP,
 Auto Panen di kebun. **Laporkan teks status panel** bila ada yang
 TIDAK KETEMU supaya kata kuncinya Mommy sesuaikan dari nama objek
 aslinya.
+
+## Modul Blox Fruits + Blade Ball (2026-12-16)
+
+Dua modul yang sudah lama terdaftar di hub sekarang file-nya
+benar-benar ada: `modules/bloxfruits.lua` (Sea 1 2753915549 /
+Sea 2 4442272183 / Sea 3 7449423635) dan `modules/bladeball.lua`
+(13772394625). Hub tidak diubah, loadstring tetap sama. Panel
+modul kecil 300x360 di **kanan layar**, whitelist sama, bisa
+digeser/diminimize (tombol float "BF" / "BB")/ditutup.
+
+**Blox Fruits:** ESP Buah (fruit/buah, nama + jarak, maks 60),
+Teleport ke Buah Terdekat, Auto Farm NPC/Mob (radius slider
+20–500, melayang di atas target + aktivasi tool, slider jeda),
+Auto Quest Prompt (tombol + toggle tiap 3 dtk), Teleport Lokasi
+(hasil pindai nama pulau/lokasi + Pindai Ulang), Info hidup
+(Sea, pemain, ping, FPS).
+
+**Blade Ball:** Auto Parry (bola ball/bola menuju karakter →
+aktivasi tool sword/blade/katana/parry dan/atau klik simulasi;
+slider jarak + jeda; status bola + total parry), ESP Bola
+(nama + jarak + kecepatan, merah saat dekat), Peringatan Bola
+Dekat (slider radius), Auto Equip Pedang, Info hidup. Timing
+parry tergantung ping, bisa meleset.
+
+**Jujur best-effort:** internal kedua game tidak diketahui dari
+luar, modul menebak dari nama objek/prompt/tool di client, semua
+`pcall`, yang tidak ketemu dibilang terus terang di status
+panel. Uang/item/level server-side tidak bisa dibuat. Belum
+teruji di dalam game.
+
+**Tes Delta:** Execute loadstring hub **di dalam game-nya** —
+`loadstring(game:HttpGet("https://raw.githubusercontent.com/Tiiezhu/DongHub/main/donghub-hub.lua"))()`
+— panel inti + panel modul di kanan. Blox Fruits: nyalakan ESP
+Buah, Teleport ke Buah Terdekat, Auto Farm dekat NPC. Blade
+Ball: **private server + akun cadangan dulu**, nyalakan Auto
+Parry + ESP Bola, atur jarak parry dari statusnya. **Laporkan
+teks status panel** bila ada yang TIDAK KETEMU supaya kata
+kuncinya Mommy sesuaikan dari nama objek aslinya.
 
 ## v1.6.0 Private — 4 Perbaikan Laporan Live User (2026-12-14)
 
